@@ -1,0 +1,71 @@
+"""Provisioned dashboards stay valid JSON, keep unique uids, and name the marts they chart."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+DASHBOARDS = REPO / "infrastructure" / "grafana" / "dashboards"
+EXPOSURES = REPO / "analytics" / "models" / "exposures.yml"
+
+
+def _boards() -> dict[str, dict]:
+    boards = {}
+    for path in sorted(DASHBOARDS.glob("*.json")):
+        boards[path.name] = json.loads(path.read_text(encoding="utf-8"))
+    return boards
+
+
+def _sql(board: dict) -> str:
+    chunks: list[str] = []
+    for panel in board["panels"]:
+        for query in panel.get("targets", []):
+            chunks.append(query.get("rawSql", ""))
+    return "\n".join(chunks)
+
+
+def test_uids_are_unique_and_every_board_is_in_the_lakehouse_folder_tag() -> None:
+    boards = _boards()
+    assert len(boards) == 7
+    uids = [board["uid"] for board in boards.values()]
+    assert len(uids) == len(set(uids))
+    for board in boards.values():
+        assert "jet-engine-lakehouse" in board["tags"]
+        assert board["schemaVersion"] >= 30
+
+
+def test_removal_planning_reads_the_shop_queue() -> None:
+    board = _boards()["removal-planning.json"]
+    assert board["uid"] == "jet-engine-removal-planning"
+    sql = _sql(board)
+    assert "rpt_engine_removal_plan" in sql
+    for action in ("REMOVE_NEXT_SLOT", "PLAN_REMOVAL", "HOLD_UNTRUSTED", "NOT_IN_SERVICE"):
+        assert action in sql
+    assert "ORDER BY removal_urgency" in sql
+
+
+def test_stream_health_reads_the_slo_and_the_reason_codes() -> None:
+    board = _boards()["stream-health.json"]
+    assert board["uid"] == "jet-engine-stream-health"
+    sql = _sql(board)
+    assert "rpt_stream_slo" in sql
+    assert "rpt_dead_letter_reasons" in sql
+    assert "UNCLASSIFIED" in sql
+    assert "lag_severity = 'PAGE'" in sql
+
+
+def test_exposures_name_both_boards_and_their_marts() -> None:
+    document = yaml.safe_load(EXPOSURES.read_text(encoding="utf-8"))
+    by_name = {item["name"]: item for item in document["exposures"]}
+    removal = by_name["removal_planning_dashboard"]
+    stream = by_name["stream_health_dashboard"]
+    assert removal["url"].endswith("/d/jet-engine-removal-planning")
+    assert "ref('rpt_engine_removal_plan')" in removal["depends_on"]
+    assert stream["url"].endswith("/d/jet-engine-stream-health")
+    assert "ref('rpt_stream_slo')" in stream["depends_on"]
+    assert "ref('rpt_dead_letter_reasons')" in stream["depends_on"]
+    dashboards = [item for item in document["exposures"] if item["type"] == "dashboard"]
+    assert len(dashboards) == len(_boards())
