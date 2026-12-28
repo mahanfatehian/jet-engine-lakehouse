@@ -342,3 +342,34 @@ flowchart LR
 | Progress rows from a listener into a bounded buffer, inserted by a thread of their own and dropped when ClickHouse refuses them | monitoring must never block or fail a micro-batch, and a row ClickHouse rejects must not hold back the rows after it | an outage longer than the insert retries (about 15 s) loses the rows of that flush (counted in the log) |
 | Dedicated Postgres roles, re-applied by a one-shot job | Debezium and the audit hold only the privileges they use, and neither container holds the superuser password; init.sql runs once per volume, so only a job that runs on every `up` gives an existing stack the roles and applies a changed password | the connector no longer keeps the publication in step with `table.include.list` (only its owner may alter it): a new CDC table must also join the publication and the role's grant; REPLICATION cannot be narrowed to the publication, so the replication role's password still guards every table's changes |
 | Ports bound to `127.0.0.1` by default | default credentials stay unreachable from the network | set `BIND_HOST` to expose the stack deliberately |
+| Shop queue is a decision, not a work order | `rpt_engine_removal_plan` tells a planner which engines to look at, and which numbers not to pull on; FAILURE still opens the simulator's maintenance row | the queue can say REMOVE while the registry is still HEALTHY, until a person acts |
+| A removal is held when the number is untrusted | stale telemetry, a prediction older than 900 seconds, or two unusable supporting sensors must not schedule a shop visit | a real failure can sit in HOLD until the feed recovers; that is the point of the hold |
+| Rolling windows partition by lifecycle | a repair one second after failure must not leak the failed engine into the new lifecycle's features | the first pulses of a lifecycle have a short window |
+
+## 8. What the operator is allowed to act on
+
+The fleet board shows an aged RUL next to the current cycle. That number is not yet a
+removal. `rpt_engine_removal_plan` applies `data_science/removal_policy.py`: REMOVE_NEXT_SLOT
+inside the failure horizon (or on an escalated HIGH band), PLAN_REMOVAL inside twice the
+horizon, HOLD_UNTRUSTED when telemetry is stale, the prediction is missing or older than
+900 seconds, or two of EGT, vibration and oil pressure are unusable. One degraded
+supporting channel downgrades a next-slot call to a plan. FAILURE and MAINTENANCE_RESET
+are NOT_IN_SERVICE.
+
+Sensor grades come from the latest pulse of the current lifecycle
+(`int_latest_sensor_trust`). A 15-minute window that is a single repeated value is stuck
+only once `cycle_number >= 2`, because a one-pulse window also has standard deviation 0.
+The window itself is `partition by engine_id, lifecycle_id` in
+`analytics/macros/rolling_features.sql`. `data_science/window_integrity.py` is the same
+frame: a pulse of the new lifecycle does not see the lifecycle that just failed.
+
+Stream health is separate from the shop queue. `rpt_stream_slo` pages a CDC query at
+50 000 records behind and an HF query at 20 000, and pages any batch that ran 120 seconds
+even when Spark reported no newest offsets. `rpt_dead_letter_reasons` charts the decoder
+sentences as the codes in `streaming/dead_letter_reasons.py`, so a new unrecognised
+sentence shows up as UNCLASSIFIED instead of disappearing into free text.
+
+The contract the boards and the shop CSV follow is [operator-watch.md](operator-watch.md).
+Grafana loads **Removal Planning** and **Stream Health** from
+`infrastructure/grafana/dashboards/`.
+
