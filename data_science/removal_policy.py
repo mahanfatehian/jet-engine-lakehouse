@@ -1,0 +1,151 @@
+"""Shop removal action from the aged RUL prediction and the registry status.
+
+``fct_engine_health_status`` ages the model's remaining cycles to the current cycle
+and escalates the risk band, but it does not say what the shop should do. This
+module is that decision. ``rpt_engine_removal_plan`` transcribes the same rules;
+``tests/analytics/test_removal_plan_contract.py`` fails if the SQL drops a literal
+this module emits.
+
+HIGH means the failure is inside the horizon (or the failure probability already
+said so). MEDIUM means it is inside twice the horizon. A band only ever escalates,
+matching the fleet board. FAILURE and MAINTENANCE_RESET are already off wing, so
+they are not a removal to schedule. Stale telemetry or a missing prediction holds
+the decision: a number the platform does not trust must not pull an engine.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from enum import StrEnum
+
+DEFAULT_HORIZON_CYCLES = 25
+
+# Rank used by the shop export: smaller is more urgent. Not a column of the mart.
+URGENCY: dict[str, int] = {
+    "REMOVE_NEXT_SLOT": 0,
+    "PLAN_REMOVAL": 1,
+    "HOLD_UNTRUSTED": 2,
+    "CONTINUE": 3,
+    "NOT_IN_SERVICE": 4,
+}
+
+_DOWN_STATUSES = frozenset({"FAILURE", "MAINTENANCE_RESET"})
+
+
+class RemovalAction(StrEnum):
+    """What the shop should do with this engine on the next planning pass."""
+
+    CONTINUE = "CONTINUE"
+    PLAN_REMOVAL = "PLAN_REMOVAL"
+    REMOVE_NEXT_SLOT = "REMOVE_NEXT_SLOT"
+    HOLD_UNTRUSTED = "HOLD_UNTRUSTED"
+    NOT_IN_SERVICE = "NOT_IN_SERVICE"
+
+
+class RemovalReason(StrEnum):
+    """Why the action was chosen. Stable: dashboards and the shop export filter on it."""
+
+    OUTSIDE_PLANNING_WINDOW = "OUTSIDE_PLANNING_WINDOW"
+    RUL_WITHIN_TWICE_HORIZON = "RUL_WITHIN_TWICE_HORIZON"
+    MEDIUM_RISK_BAND = "MEDIUM_RISK_BAND"
+    RUL_WITHIN_HORIZON = "RUL_WITHIN_HORIZON"
+    HIGH_RISK_BAND = "HIGH_RISK_BAND"
+    NO_PREDICTION = "NO_PREDICTION"
+    STALE_TELEMETRY = "STALE_TELEMETRY"
+    ALREADY_DOWN = "ALREADY_DOWN"
+
+
+@dataclass(frozen=True, slots=True)
+class RemovalPlan:
+    """One engine's removal decision. ``urgency`` orders the shop queue."""
+
+    action: RemovalAction
+    reason: RemovalReason
+    horizon_cycles: int
+    predicted_rul_cycles_adjusted: float | None
+    risk_band_adjusted: str | None
+
+    @property
+    def urgency(self) -> int:
+        """0 is the next slot; 4 is already off wing."""
+        return URGENCY[self.action.value]
+
+
+def plan_removal(
+    *,
+    operational_status: str,
+    predicted_rul_cycles_adjusted: float | None,
+    risk_band_adjusted: str | None,
+    is_telemetry_stale: bool,
+    horizon_cycles: int = DEFAULT_HORIZON_CYCLES,
+) -> RemovalPlan:
+    """Decide the shop action for one engine.
+
+    ``predicted_rul_cycles_adjusted`` is the board's aged RUL (cycles left as of
+    ``current_cycle``), not the raw model output. ``risk_band_adjusted`` is the
+    escalated band. ``horizon_cycles`` is the model's failure horizon (default 25,
+    ``RUL_FAILURE_HORIZON_CYCLES``).
+
+    Raises:
+        ValueError: ``horizon_cycles`` is below 1.
+    """
+    if horizon_cycles < 1:
+        raise ValueError(f"horizon_cycles must be >= 1, got {horizon_cycles}")
+    status = operational_status.strip().upper()
+    band = _band(risk_band_adjusted)
+    rul = _rul(predicted_rul_cycles_adjusted)
+    if status in _DOWN_STATUSES:
+        return _plan(RemovalAction.NOT_IN_SERVICE, RemovalReason.ALREADY_DOWN, horizon_cycles, rul, band)
+    if is_telemetry_stale:
+        return _plan(RemovalAction.HOLD_UNTRUSTED, RemovalReason.STALE_TELEMETRY, horizon_cycles, rul, band)
+    if rul is None:
+        return _plan(RemovalAction.HOLD_UNTRUSTED, RemovalReason.NO_PREDICTION, horizon_cycles, None, band)
+    action, reason = _from_rul(rul, band, horizon_cycles)
+    return _plan(action, reason, horizon_cycles, rul, band)
+
+
+def _plan(
+    action: RemovalAction,
+    reason: RemovalReason,
+    horizon_cycles: int,
+    rul: float | None,
+    band: str | None,
+) -> RemovalPlan:
+    return RemovalPlan(
+        action=action,
+        reason=reason,
+        horizon_cycles=horizon_cycles,
+        predicted_rul_cycles_adjusted=rul,
+        risk_band_adjusted=band,
+    )
+
+
+def _band(risk_band_adjusted: str | None) -> str | None:
+    if risk_band_adjusted is None:
+        return None
+    band = risk_band_adjusted.strip().upper()
+    return band or None
+
+
+def _rul(value: float | None) -> float | None:
+    """Aged RUL as a finite non-negative cycle count, or None when there is no prediction."""
+    if value is None:
+        return None
+    rul = float(value)
+    if not math.isfinite(rul):
+        return None
+    return max(rul, 0.0)
+
+
+def _from_rul(rul: float, band: str | None, horizon_cycles: int) -> tuple[RemovalAction, RemovalReason]:
+    """Action from a trusted RUL. The cycle count wins when it is inside a window."""
+    if rul <= horizon_cycles:
+        return RemovalAction.REMOVE_NEXT_SLOT, RemovalReason.RUL_WITHIN_HORIZON
+    if band == "HIGH":
+        return RemovalAction.REMOVE_NEXT_SLOT, RemovalReason.HIGH_RISK_BAND
+    if rul <= 2 * horizon_cycles:
+        return RemovalAction.PLAN_REMOVAL, RemovalReason.RUL_WITHIN_TWICE_HORIZON
+    if band == "MEDIUM":
+        return RemovalAction.PLAN_REMOVAL, RemovalReason.MEDIUM_RISK_BAND
+    return RemovalAction.CONTINUE, RemovalReason.OUTSIDE_PLANNING_WINDOW
