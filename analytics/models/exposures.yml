@@ -1,6 +1,6 @@
 version: 2
 
-# Consumers of the dbt project outside dbt: the five provisioned Grafana dashboards
+# Consumers of the dbt project outside dbt: the six provisioned Grafana dashboards
 # (infrastructure/grafana/dashboards/*.json, read through the read-only ClickHouse datasource) and
 # the RUL model (data_science/). depends_on lists every model and source their queries read, so
 # `dbt ls --select +exposure:<name>` and the docs lineage graph show what a change upstream
@@ -106,6 +106,21 @@ exposures:
       - ref('rpt_model_live_performance')
       - source('engine_raw', 'gold_engine_rul_predictions')
       - source('engine_raw', 'ml_model_runs')
+    owner:
+      name: Jet Engine Lakehouse maintainers
+
+  - name: removal_planning_dashboard
+    label: Removal Planning
+    type: dashboard
+    maturity: medium
+    url: http://localhost:3000/d/jet-engine-removal-planning
+    description: >
+      Shop queue (infrastructure/grafana/dashboards/removal-planning.json): next-slot removals,
+      planned removals, and holds caused by stale telemetry, a stale prediction, or unusable
+      supporting sensors. Ordered by removal_urgency.
+    depends_on:
+      - ref('rpt_engine_removal_plan')
+      - source('engine_raw', 'raw_engine_status_registry')
     owner:
       name: Jet Engine Lakehouse maintainers
 
