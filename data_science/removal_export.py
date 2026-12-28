@@ -11,6 +11,8 @@ import csv
 import io
 from collections.abc import Mapping, Sequence
 
+from planning_slot import planning_slot
+
 EXPORT_COLUMNS: tuple[str, ...] = (
     "engine_id",
     "engine_model",
@@ -23,6 +25,7 @@ EXPORT_COLUMNS: tuple[str, ...] = (
     "predicted_rul_cycles_adjusted",
     "predicted_rul_hours_adjusted",
     "horizon_cycles",
+    "planning_slot",
 )
 
 
@@ -48,10 +51,14 @@ def plans_to_csv(rows: Sequence[Mapping[str, object]]) -> str:
 
 
 def _project(row: Mapping[str, object]) -> dict[str, object]:
-    missing = [column for column in EXPORT_COLUMNS if column not in row]
+    required = [column for column in EXPORT_COLUMNS if column != "planning_slot"]
+    missing = [column for column in required if column not in row]
     if missing:
         raise KeyError(f"removal plan row missing {', '.join(missing)}")
-    return {column: row[column] for column in EXPORT_COLUMNS}
+    projected: dict[str, object] = {column: row[column] for column in required}
+    hours = row["predicted_rul_hours_adjusted"]
+    projected["planning_slot"] = planning_slot(None if hours is None else float(hours)).value  # type: ignore[arg-type]
+    return projected
 
 
 def _sort_key(row: Mapping[str, object]) -> tuple[int, int, float, str]:

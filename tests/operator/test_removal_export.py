@@ -48,8 +48,14 @@ def test_csv_header_is_the_contract_and_extra_keys_are_dropped() -> None:
     assert header.split(",") == list(EXPORT_COLUMNS)
     assert "ignored" not in text
     assert body.startswith("JT9D-001,JT9D-7R4,CONTINUE,")
+    assert body.rstrip("\n").endswith(",THIS_WEEK")
     assert text.endswith("\n")
     assert "\r" not in text
+
+
+def test_a_missing_hour_count_is_an_unknown_slot() -> None:
+    text = plans_to_csv([_row("JT9D-001", 2, None, "HOLD_UNTRUSTED")])
+    assert text.split("\n")[1].endswith(",UNKNOWN")
 
 
 def test_an_empty_queue_is_the_header_only() -> None:

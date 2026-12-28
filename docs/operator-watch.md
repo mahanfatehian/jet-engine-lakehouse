@@ -37,6 +37,10 @@ default 25).
 A stale telemetry row stays `STALE_TELEMETRY` even when the sensors are also unusable. Fix
 the feed before reading the RUL. Do not schedule a removal from a `HOLD_UNTRUSTED` row.
 
+The shop CSV adds `planning_slot` from `predicted_rul_hours_adjusted`
+(`data_science/planning_slot.py`): `THIS_SHIFT` up to 12 hours, `NEXT_DAY` up to 24,
+`THIS_WEEK` up to 168, `LATER` after that. A missing hour count is `UNKNOWN`, not `LATER`.
+
 ## Sensor trust
 
 `int_latest_sensor_trust` grades the latest pulse of the current lifecycle. The Python
