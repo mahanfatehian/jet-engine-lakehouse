@@ -11,9 +11,10 @@ sources:
       high-frequency (HF) sensor frames (CONTRACT_V2.md); they carry no CDC metadata.
       gold_engine_rul_predictions is written by data_science/predict_rul.py, ml_model_runs by
       data_science/train_rul_model.py, ops_reconciliation by data_science/reconcile_lakehouse.py
-      and ops_stream_progress by the streaming job's progress listener; raw_cdc_dead_letter,
-      ml_model_runs, ops_reconciliation and ops_stream_progress are read by no model, only by the
-      dashboards (models/exposures.yml), and are declared here for the lineage.
+      and ops_stream_progress by the streaming job's progress listener. ml_model_runs and
+      ops_reconciliation are read by the dashboards. ops_stream_progress is also read by
+      rpt_stream_slo. raw_cdc_dead_letter is read by the Data Platform dashboard and by
+      rpt_dead_letter_reasons.
     schema: "{{ env_var('CLICKHOUSE_DB', 'iot_engine') }}"
     loader: spark-structured-streaming
     tables:

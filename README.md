@@ -97,7 +97,7 @@ flowchart LR
         INFER["Batch / live inference"]
     end
     ORCH(["Orchestrator<br/>pipeline_runner.py"])
-    GRAF["Grafana<br/>5 dashboards"]
+    GRAF["Grafana<br/>7 dashboards"]
 
     SIM -- "INSERT + UPDATE" --> PG
     PG -- "WAL · pgoutput" --> DBZ
@@ -134,7 +134,7 @@ flowchart LR
 | Lakehouse | `minio` + `minio-init` | `pgsty/minio`, `pgsty/mc` | S3 bucket `lakehouse` with `bronze/ silver/ gold/ ml-artifacts/`; raw HF frames expire after a day |
 | OLAP | `clickhouse` | `clickhouse/clickhouse-server:26.8` | raw CDC and HF feature tables, dbt models, predictions |
 | Jobs | `orchestrator` | built from [`data_science/Dockerfile`](data_science/Dockerfile) | schedules dbt, snapshots, training and inference |
-| Dashboards | `grafana` | built from [`infrastructure/grafana/`](infrastructure/grafana) | 5 provisioned dashboards on a read-only ClickHouse account |
+| Dashboards | `grafana` | built from [`infrastructure/grafana/`](infrastructure/grafana) | 7 provisioned dashboards on a read-only ClickHouse account |
 
 The deep dive into each hop, the CDC event semantics and the data model is in
 **[docs/architecture.md](docs/architecture.md)**. The engine physics, features, labels and the
@@ -610,7 +610,7 @@ cycles of 10 s, and its availability from 0.998 to 0.988.
 ## Dashboards
 
 Grafana (http://localhost:3000, `admin` / `admin`, anonymous access off) opens on the fleet board.
-The ClickHouse datasource and the five dashboards are provisioned from
+The ClickHouse datasource and the seven dashboards are provisioned from
 [`infrastructure/grafana/`](infrastructure/grafana), and Grafana reads through a dedicated
 ClickHouse account that can only run queries, never write.
 
@@ -621,6 +621,8 @@ ClickHouse account that can only run queries, never write.
 | **Data Platform & CDC Pipeline** | CDC ingest rate and end-to-end latency per hop, dead letters, freshness of every pipeline stage, storage footprint, the HF path's throughput, micro-batch duration, frame lag and coverage per engine, the latest reconciliation audit per layer with every (engine, hour) cell that differs from the source, and the processing rate and Kafka consumer lag of every streaming query |
 | **Fleet Reliability** | availability, failures, MTBF (observed time and cycles) and MTTR per engine and per day, observed time in each status per day, engine and lifecycle (platform outages left out), the failure-mode Pareto, the SCD2 status timeline, every failure with its repair, and the operational WARNING-to-FAILURE shop-visit lead time |
 | **Model Operations & Live Backtest** | the production model, every training run with its promotion decision, calibration of the failure probability, live versus holdout performance against failures that happened later |
+| **Removal Planning** | shop queue from `rpt_engine_removal_plan`: next-slot removals, plans, and holds for stale telemetry, a stale prediction, or unusable sensors. See [docs/operator-watch.md](docs/operator-watch.md) |
+| **Stream Health** | consumer-lag SLO of every streaming query (`rpt_stream_slo`) and dead-letter counts by stable reason code (`rpt_dead_letter_reasons`) |
 
 ## Service endpoints
 
@@ -770,7 +772,7 @@ jet-engine-lakehouse/
 │   ├── schemas/engine_sensor_frame.avsc  # Avro contract of the HF sensor frames
 │   ├── minio/init-buckets.sh       # lakehouse bucket, medallion zones, raw-frame expiry
 │   ├── clickhouse/                 # DDL (init-db.sql), read-only Grafana user, verify.sql, dr-drill.sh
-│   └── grafana/                    # image with the ClickHouse plugin, datasource, 5 dashboards
+│   └── grafana/                    # image with the ClickHouse plugin, datasource, 7 dashboards
 ├── simulator/                      # fleet physics, Postgres writer, HF frame producer, load test
 ├── streaming/                      # Spark Structured Streaming: Kafka -> MinIO + ClickHouse, FFT features
 ├── analytics/                      # dbt-clickhouse project: silver + gold models and tests

@@ -1,0 +1,62 @@
+version: 2
+
+models:
+  - name: rpt_stream_slo
+    description: >-
+      Latest micro-batch of every streaming query (ops_stream_progress), graded with the
+      record budgets in streaming/lag_slo.py. HF queries and unrecognised names warn at
+      2 000 records and page at 20 000. CDC queries warn at 5 000 and page at 50 000.
+      batch_duration_ms at or above 120 000 is PAGE even when the lag is NULL. Table,
+      rebuilt every run, on ReplacingMergeTree ordered by query_name.
+    config:
+      tags: ["gold", "ops"]
+    data_tests:
+      - expression_is_true:
+          name: rpt_stream_slo_severity_matches_budget
+          arguments:
+            expression: >-
+              lag_severity = multiIf(
+                batch_duration_ms >= 120000, 'PAGE',
+                isNull(kafka_lag_records), 'UNKNOWN',
+                kafka_lag_records >= page_records, 'PAGE',
+                kafka_lag_records >= warn_records, 'WARN',
+                'OK'
+              )
+    columns:
+      - name: query_name
+        data_type: LowCardinality(String)
+        description: Streaming query name (also its checkpoint folder).
+        data_tests:
+          - unique_under_final
+      - name: query_family
+        data_type: LowCardinality(String)
+        description: CDC, HF, or OTHER (unrecognised names use the HF budget).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["CDC", "HF", "OTHER"]
+      - name: kafka_lag_records
+        data_type: Nullable(UInt64)
+        description: Records left behind the latest batch. NULL when Spark reported no newest offsets.
+      - name: batch_duration_ms
+        data_type: UInt32
+        description: triggerExecution of the latest batch, milliseconds.
+      - name: last_trigger_ts
+        data_type: "DateTime64(3, 'UTC')"
+        description: Start of the latest trigger (UTC).
+      - name: warn_records
+        data_type: UInt32
+        description: Lag at which lag_severity becomes WARN for this family.
+      - name: page_records
+        data_type: UInt32
+        description: Lag at which lag_severity becomes PAGE for this family.
+      - name: lag_severity
+        data_type: LowCardinality(String)
+        description: OK, WARN, PAGE, or UNKNOWN.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["OK", "WARN", "PAGE", "UNKNOWN"]
+      - name: refreshed_at
+        data_type: "DateTime64(3, 'UTC')"
+        description: Time this table was built (UTC).

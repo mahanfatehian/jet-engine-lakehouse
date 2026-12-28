@@ -1,0 +1,158 @@
+version: 2
+
+models:
+  - name: int_latest_sensor_trust
+    description: >-
+      Latest pulse of each engine's current lifecycle, graded by the physical bounds and the
+      stuck-window rule in data_science/sensor_trust.py. Supporting channels are EGT, vibration
+      and oil pressure: two UNUSABLE grades make engine_trust UNUSABLE, any other non-TRUSTED
+      supporting grade makes it DEGRADED. A flat 5- or 15-minute window does not count as stuck
+      until cycle_number >= 2, because a one-pulse window also has standard deviation 0. rpm,
+      core temperature and fuel flow are graded for the board and do not move engine_trust.
+      Table (rebuilt every run) on ReplacingMergeTree ordered by engine_id.
+    config:
+      tags: ["silver", "trust"]
+    data_tests:
+      - expression_is_true:
+          name: int_latest_sensor_trust_grade_matches_reason
+          arguments:
+            expression: >-
+              (egt_c_reason = 'OK') = (egt_c_grade = 'TRUSTED')
+              and (vibration_mm_s_reason = 'STUCK_RECENT') = (vibration_mm_s_grade = 'DEGRADED')
+              and (oil_pressure_psi_reason in ('MISSING', 'OUT_OF_RANGE', 'STUCK'))
+                = (oil_pressure_psi_grade = 'UNUSABLE')
+              and (rpm_reason = 'OK') = (rpm_grade = 'TRUSTED')
+      - expression_is_true:
+          name: int_latest_sensor_trust_engine_roll_up
+          arguments:
+            expression: >-
+              unusable_supporting = (egt_c_grade = 'UNUSABLE')
+                + (vibration_mm_s_grade = 'UNUSABLE')
+                + (oil_pressure_psi_grade = 'UNUSABLE')
+              and (engine_trust = 'UNUSABLE') = (unusable_supporting >= 2)
+              and (engine_trust = 'TRUSTED') = (
+                egt_c_grade = 'TRUSTED' and vibration_mm_s_grade = 'TRUSTED'
+                and oil_pressure_psi_grade = 'TRUSTED'
+              )
+    columns:
+      - name: engine_id
+        data_type: LowCardinality(String)
+        description: Engine identifier.
+        data_tests:
+          - unique_under_final
+      - name: lifecycle_id
+        data_type: UInt32
+        description: Current lifecycle (the greatest lifecycle_id seen for the engine).
+      - name: telemetry_id
+        data_type: UInt64
+        description: Pulse the grades were computed from.
+      - name: cycle_number
+        data_type: UInt32
+        description: Cycle of that pulse. Stuck grades stay off while this is below 2.
+      - name: event_ts
+        data_type: "DateTime64(6, 'UTC')"
+        description: Measurement time of that pulse (UTC).
+      - name: egt_c_grade
+        data_type: LowCardinality(String)
+        description: TRUSTED, DEGRADED or UNUSABLE for exhaust gas temperature.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TRUSTED", "DEGRADED", "UNUSABLE"]
+      - name: egt_c_reason
+        data_type: LowCardinality(String)
+        description: OK, MISSING, OUT_OF_RANGE, STUCK or STUCK_RECENT.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["OK", "MISSING", "OUT_OF_RANGE", "STUCK", "STUCK_RECENT"]
+      - name: vibration_mm_s_grade
+        data_type: LowCardinality(String)
+        description: Trust grade of broadband vibration.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TRUSTED", "DEGRADED", "UNUSABLE"]
+      - name: vibration_mm_s_reason
+        data_type: LowCardinality(String)
+        description: Why vibration received that grade.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["OK", "MISSING", "OUT_OF_RANGE", "STUCK", "STUCK_RECENT"]
+      - name: oil_pressure_psi_grade
+        data_type: LowCardinality(String)
+        description: Trust grade of oil pressure.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TRUSTED", "DEGRADED", "UNUSABLE"]
+      - name: oil_pressure_psi_reason
+        data_type: LowCardinality(String)
+        description: Why oil pressure received that grade.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["OK", "MISSING", "OUT_OF_RANGE", "STUCK", "STUCK_RECENT"]
+      - name: rpm_grade
+        data_type: LowCardinality(String)
+        description: Trust grade of core speed. Does not move engine_trust.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TRUSTED", "DEGRADED", "UNUSABLE"]
+      - name: rpm_reason
+        data_type: LowCardinality(String)
+        description: Why core speed received that grade.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["OK", "MISSING", "OUT_OF_RANGE", "STUCK", "STUCK_RECENT"]
+      - name: core_temp_c_grade
+        data_type: LowCardinality(String)
+        description: Trust grade of core temperature. Does not move engine_trust.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TRUSTED", "DEGRADED", "UNUSABLE"]
+      - name: core_temp_c_reason
+        data_type: LowCardinality(String)
+        description: Why core temperature received that grade.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["OK", "MISSING", "OUT_OF_RANGE", "STUCK", "STUCK_RECENT"]
+      - name: fuel_flow_kg_h_grade
+        data_type: LowCardinality(String)
+        description: Trust grade of fuel flow. Does not move engine_trust.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TRUSTED", "DEGRADED", "UNUSABLE"]
+      - name: fuel_flow_kg_h_reason
+        data_type: LowCardinality(String)
+        description: Why fuel flow received that grade.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["OK", "MISSING", "OUT_OF_RANGE", "STUCK", "STUCK_RECENT"]
+      - name: engine_trust
+        data_type: LowCardinality(String)
+        description: >-
+          Roll-up of the three supporting grades. UNUSABLE when two or more are UNUSABLE,
+          DEGRADED when any supporting grade is not TRUSTED, otherwise TRUSTED.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TRUSTED", "DEGRADED", "UNUSABLE"]
+      - name: unusable_supporting
+        data_type: UInt8
+        description: How many of EGT, vibration and oil pressure are UNUSABLE (0..3).
+        data_tests:
+          - accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 3
+      - name: refreshed_at
+        data_type: "DateTime64(3, 'UTC')"
+        description: Time this table was built (UTC).

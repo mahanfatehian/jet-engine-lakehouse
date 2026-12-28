@@ -1,0 +1,55 @@
+version: 2
+
+models:
+  - name: rpt_dead_letter_reasons
+    description: >-
+      Dead letters from raw_cdc_dead_letter grouped by the reason code in
+      streaming/dead_letter_reasons.py and by Kafka topic (CDC topics and the HF
+      frame topic share the table). example_error is the newest sentence in the
+      group, so a code can be checked without reading the raw text. Table, rebuilt
+      every run, on ReplacingMergeTree ordered by (reason_code, kafka_topic).
+    config:
+      tags: ["gold", "ops"]
+    columns:
+      - name: reason_code
+        data_type: LowCardinality(String)
+        description: Stable code. UNCLASSIFIED is a blank or unrecognised sentence.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - "MALFORMED_ENVELOPE"
+                  - "MISSING_OP"
+                  - "UNSUPPORTED_OP"
+                  - "MISSING_IMAGE"
+                  - "INVALID_TIMESTAMP"
+                  - "NEGATIVE_LSN"
+                  - "NULL_REQUIRED"
+                  - "UNSIGNED_VIOLATION"
+                  - "NULL_VALUE"
+                  - "SHORT_HEADER"
+                  - "BAD_MAGIC"
+                  - "AVRO_DECODE"
+                  - "NON_POSITIVE"
+                  - "TOO_MANY_CHANNELS"
+                  - "MISSING_CHANNEL"
+                  - "EMPTY_WAVEFORM"
+                  - "MISALIGNED_SAMPLES"
+                  - "UNCLASSIFIED"
+      - name: kafka_topic
+        data_type: LowCardinality(String)
+        description: Topic the record was read from.
+      - name: letters
+        data_type: UInt64
+        description: Dead letters with this code on this topic.
+        data_tests:
+          - non_negative
+      - name: last_ingested_at
+        data_type: "DateTime64(3, 'UTC')"
+        description: Newest ingested_at in the group.
+      - name: example_error
+        data_type: String
+        description: The error sentence of that newest letter.
+      - name: refreshed_at
+        data_type: "DateTime64(3, 'UTC')"
+        description: Time this table was built (UTC).
