@@ -11,7 +11,9 @@ said so). MEDIUM means it is inside twice the horizon. A band only ever escalate
 matching the fleet board. FAILURE and MAINTENANCE_RESET are already off wing, so
 they are not a removal to schedule. Stale telemetry, a missing prediction, or a
 prediction older than the planning budget holds the decision: a number the
-platform does not trust must not pull an engine.
+platform does not trust must not pull an engine. An engine whose supporting
+sensors are unusable is held the same way; a degraded supporting channel
+downgrades a next-slot removal to a plan.
 """
 
 from __future__ import annotations
@@ -58,6 +60,8 @@ class RemovalReason(StrEnum):
     NO_PREDICTION = "NO_PREDICTION"
     STALE_TELEMETRY = "STALE_TELEMETRY"
     STALE_PREDICTION = "STALE_PREDICTION"
+    SENSORS_UNUSABLE = "SENSORS_UNUSABLE"
+    SENSORS_DEGRADED = "SENSORS_DEGRADED"
     ALREADY_DOWN = "ALREADY_DOWN"
 
 
@@ -86,6 +90,7 @@ def plan_removal(
     horizon_cycles: int = DEFAULT_HORIZON_CYCLES,
     prediction_age_seconds: float | None = None,
     max_prediction_age_seconds: float = DEFAULT_MAX_PREDICTION_AGE_SECONDS,
+    sensor_trust: str | None = None,
 ) -> RemovalPlan:
     """Decide the shop action for one engine.
 
@@ -93,10 +98,14 @@ def plan_removal(
     ``current_cycle``), not the raw model output. ``risk_band_adjusted`` is the
     escalated band. ``horizon_cycles`` is the model's failure horizon (default 25,
     ``RUL_FAILURE_HORIZON_CYCLES``). ``prediction_age_seconds`` is the board's
-    ``prediction_age_seconds`` (refreshed_at minus predicted_at).
+    ``prediction_age_seconds`` (refreshed_at minus predicted_at). ``sensor_trust`` is
+    the engine grade from :mod:`sensor_trust` (TRUSTED, DEGRADED, UNUSABLE, UNKNOWN).
+    UNKNOWN and a missing grade do not block; UNUSABLE holds; DEGRADED downgrades
+    a next-slot removal to a plan so a single bad channel cannot pull the engine.
 
     Raises:
-        ValueError: ``horizon_cycles`` is below 1, or the age budget is negative.
+        ValueError: ``horizon_cycles`` is below 1, the age budget is negative, or
+        ``sensor_trust`` is not a known grade.
     """
     if horizon_cycles < 1:
         raise ValueError(f"horizon_cycles must be >= 1, got {horizon_cycles}")
@@ -114,6 +123,7 @@ def plan_removal(
     if not _prediction_is_fresh(prediction_age_seconds, max_prediction_age_seconds):
         return _plan(RemovalAction.HOLD_UNTRUSTED, RemovalReason.STALE_PREDICTION, horizon_cycles, rul, band)
     action, reason = _from_rul(rul, band, horizon_cycles)
+    action, reason = _apply_sensor_trust(action, reason, sensor_trust)
     return _plan(action, reason, horizon_cycles, rul, band)
 
 
@@ -138,6 +148,26 @@ def _band(risk_band_adjusted: str | None) -> str | None:
         return None
     band = risk_band_adjusted.strip().upper()
     return band or None
+
+
+_SENSOR_GRADES = frozenset({"TRUSTED", "DEGRADED", "UNUSABLE", "UNKNOWN"})
+
+
+def _apply_sensor_trust(
+    action: RemovalAction, reason: RemovalReason, sensor_trust: str | None
+) -> tuple[RemovalAction, RemovalReason]:
+    """Hold on an unusable engine; downgrade a next-slot removal when a channel is degraded."""
+    if sensor_trust is None:
+        return action, reason
+    grade = sensor_trust.strip().upper()
+    if grade not in _SENSOR_GRADES:
+        known = ", ".join(sorted(_SENSOR_GRADES))
+        raise ValueError(f"sensor_trust must be one of {known}, got {sensor_trust!r}")
+    if grade == "UNUSABLE":
+        return RemovalAction.HOLD_UNTRUSTED, RemovalReason.SENSORS_UNUSABLE
+    if grade == "DEGRADED" and action is RemovalAction.REMOVE_NEXT_SLOT:
+        return RemovalAction.PLAN_REMOVAL, RemovalReason.SENSORS_DEGRADED
+    return action, reason
 
 
 def _prediction_is_fresh(age_seconds: float | None, budget_seconds: float) -> bool:

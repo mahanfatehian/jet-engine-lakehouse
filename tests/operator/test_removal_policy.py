@@ -144,6 +144,41 @@ def test_negative_prediction_age_budget_is_rejected() -> None:
         _plan(max_prediction_age_seconds=-1.0)
 
 
+def test_unusable_sensors_hold_a_removal_that_the_rul_would_schedule() -> None:
+    plan = _plan(predicted_rul_cycles_adjusted=2.0, risk_band_adjusted="HIGH", sensor_trust="UNUSABLE")
+    assert plan.action is RemovalAction.HOLD_UNTRUSTED
+    assert plan.reason is RemovalReason.SENSORS_UNUSABLE
+
+
+def test_degraded_sensors_downgrade_the_next_slot_to_a_plan() -> None:
+    plan = _plan(predicted_rul_cycles_adjusted=2.0, sensor_trust=" degraded ")
+    assert plan.action is RemovalAction.PLAN_REMOVAL
+    assert plan.reason is RemovalReason.SENSORS_DEGRADED
+    assert plan.urgency == 1
+
+
+def test_degraded_sensors_do_not_invent_a_plan_for_a_healthy_engine() -> None:
+    plan = _plan(predicted_rul_cycles_adjusted=200.0, risk_band_adjusted="LOW", sensor_trust="DEGRADED")
+    assert plan.action is RemovalAction.CONTINUE
+    assert plan.reason is RemovalReason.OUTSIDE_PLANNING_WINDOW
+
+
+def test_unknown_sensor_trust_does_not_change_the_rul_action() -> None:
+    for grade in (None, "UNKNOWN", "TRUSTED"):
+        plan = _plan(predicted_rul_cycles_adjusted=2.0, sensor_trust=grade)
+        assert plan.reason is RemovalReason.RUL_WITHIN_HORIZON
+
+
+def test_stale_telemetry_is_reported_before_unusable_sensors() -> None:
+    plan = _plan(is_telemetry_stale=True, predicted_rul_cycles_adjusted=1.0, sensor_trust="UNUSABLE")
+    assert plan.reason is RemovalReason.STALE_TELEMETRY
+
+
+def test_an_unknown_sensor_grade_is_rejected() -> None:
+    with pytest.raises(ValueError, match="sensor_trust"):
+        _plan(sensor_trust="BROKEN")
+
+
 def test_urgency_orders_the_shop_queue() -> None:
     remove = _plan(predicted_rul_cycles_adjusted=1.0)
     plan = _plan(predicted_rul_cycles_adjusted=40.0, risk_band_adjusted="LOW")
