@@ -1,6 +1,6 @@
 version: 2
 
-# Consumers of the dbt project outside dbt: the six provisioned Grafana dashboards
+# Consumers of the dbt project outside dbt: the seven provisioned Grafana dashboards
 # (infrastructure/grafana/dashboards/*.json, read through the read-only ClickHouse datasource) and
 # the RUL model (data_science/). depends_on lists every model and source their queries read, so
 # `dbt ls --select +exposure:<name>` and the docs lineage graph show what a change upstream
@@ -120,6 +120,23 @@ exposures:
       supporting sensors. Ordered by removal_urgency.
     depends_on:
       - ref('rpt_engine_removal_plan')
+      - source('engine_raw', 'raw_engine_status_registry')
+    owner:
+      name: Jet Engine Lakehouse maintainers
+
+  - name: stream_health_dashboard
+    label: Stream Health
+    type: dashboard
+    maturity: medium
+    url: http://localhost:3000/d/jet-engine-stream-health
+    description: >
+      Platform watch (infrastructure/grafana/dashboards/stream-health.json): consumer-lag SLO of
+      every streaming query and dead-letter counts by stable reason code. HF and unrecognised
+      queries page at 20 000 records; CDC queries page at 50 000; a batch of 120 seconds pages
+      even when the lag is unknown.
+    depends_on:
+      - ref('rpt_stream_slo')
+      - ref('rpt_dead_letter_reasons')
       - source('engine_raw', 'raw_engine_status_registry')
     owner:
       name: Jet Engine Lakehouse maintainers
