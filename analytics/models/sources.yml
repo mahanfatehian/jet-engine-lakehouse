@@ -13,7 +13,8 @@ sources:
       data_science/train_rul_model.py, ops_reconciliation by data_science/reconcile_lakehouse.py
       and ops_stream_progress by the streaming job's progress listener. ml_model_runs and
       ops_reconciliation are read by the dashboards. ops_stream_progress is also read by
-      rpt_stream_slo. raw_cdc_dead_letter is read by the Data Platform dashboard.
+      rpt_stream_slo. raw_cdc_dead_letter is read by the Data Platform dashboard and by
+      rpt_dead_letter_reasons.
     schema: "{{ env_var('CLICKHOUSE_DB', 'iot_engine') }}"
     loader: spark-structured-streaming
     tables:
