@@ -22,6 +22,7 @@ def _plan(**overrides: object) -> object:
         "risk_band_adjusted": "LOW",
         "is_telemetry_stale": False,
         "horizon_cycles": HORIZON,
+        "prediction_age_seconds": 30.0,
     }
     fields.update(overrides)
     return plan_removal(**fields)  # type: ignore[arg-type]
@@ -112,6 +113,35 @@ def test_unknown_status_with_a_long_rul_continues() -> None:
 def test_horizon_below_one_is_rejected() -> None:
     with pytest.raises(ValueError, match="horizon_cycles"):
         _plan(horizon_cycles=0)
+
+
+def test_a_fresh_prediction_at_the_age_budget_still_removes() -> None:
+    plan = _plan(predicted_rul_cycles_adjusted=4.0, prediction_age_seconds=900.0)
+    assert plan.action is RemovalAction.REMOVE_NEXT_SLOT
+    assert plan.reason is RemovalReason.RUL_WITHIN_HORIZON
+
+
+@pytest.mark.parametrize("age", [None, 900.1, -1.0, math.nan])
+def test_a_stale_or_undated_prediction_holds_even_when_rul_is_due(age: float | None) -> None:
+    plan = _plan(predicted_rul_cycles_adjusted=1.0, risk_band_adjusted="HIGH", prediction_age_seconds=age)
+    assert plan.action is RemovalAction.HOLD_UNTRUSTED
+    assert plan.reason is RemovalReason.STALE_PREDICTION
+    assert plan.predicted_rul_cycles_adjusted == 1.0
+
+
+def test_stale_telemetry_wins_over_a_stale_prediction() -> None:
+    plan = _plan(is_telemetry_stale=True, prediction_age_seconds=10_000.0, predicted_rul_cycles_adjusted=1.0)
+    assert plan.reason is RemovalReason.STALE_TELEMETRY
+
+
+def test_an_off_wing_engine_is_not_reported_as_a_stale_prediction() -> None:
+    plan = _plan(operational_status="FAILURE", prediction_age_seconds=None, predicted_rul_cycles_adjusted=1.0)
+    assert plan.reason is RemovalReason.ALREADY_DOWN
+
+
+def test_negative_prediction_age_budget_is_rejected() -> None:
+    with pytest.raises(ValueError, match="max_prediction_age_seconds"):
+        _plan(max_prediction_age_seconds=-1.0)
 
 
 def test_urgency_orders_the_shop_queue() -> None:
