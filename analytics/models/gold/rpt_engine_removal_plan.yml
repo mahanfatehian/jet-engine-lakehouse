@@ -1,0 +1,124 @@
+version: 2
+
+models:
+  - name: rpt_engine_removal_plan
+    description: >-
+      Shop queue, one row per engine on the fleet board. removal_action and removal_reason
+      are data_science/removal_policy.py (plan_removal), including the 900 second prediction-age
+      budget and the sensor-trust hold from int_latest_sensor_trust. A missing trust row is
+      UNKNOWN and does not block. removal_urgency is 0 for the next slot and 4 for an engine
+      already off wing. Table (rebuilt every run) on ReplacingMergeTree ordered by
+      (removal_urgency, engine_id).
+    config:
+      tags: ["gold", "rul", "shop"]
+    data_tests:
+      - expression_is_true:
+          name: rpt_engine_removal_plan_off_wing_and_stale
+          arguments:
+            expression: >-
+              (removal_reason = 'ALREADY_DOWN')
+                = (operational_status in ('FAILURE', 'MAINTENANCE_RESET'))
+              and (removal_action = 'NOT_IN_SERVICE') = (removal_reason = 'ALREADY_DOWN')
+              and (removal_reason = 'STALE_TELEMETRY') = (
+                is_telemetry_stale = 1
+                and operational_status not in ('FAILURE', 'MAINTENANCE_RESET')
+              )
+      - expression_is_true:
+          name: rpt_engine_removal_plan_urgency_matches_action
+          arguments:
+            expression: >-
+              removal_urgency = multiIf(
+                removal_action = 'REMOVE_NEXT_SLOT', 0,
+                removal_action = 'PLAN_REMOVAL', 1,
+                removal_action = 'HOLD_UNTRUSTED', 2,
+                removal_action = 'CONTINUE', 3,
+                4
+              )
+    columns:
+      - name: engine_id
+        data_type: LowCardinality(String)
+        description: Engine identifier.
+        data_tests:
+          - unique_under_final
+      - name: engine_model
+        data_type: LowCardinality(String)
+        description: Engine model from the fleet board.
+      - name: operational_status
+        data_type: LowCardinality(String)
+        description: Current registry status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["HEALTHY", "WARNING", "CRITICAL", "FAILURE", "MAINTENANCE_RESET", "UNKNOWN"]
+      - name: current_cycle
+        data_type: UInt32
+        description: Cycle the aged RUL is measured against.
+      - name: is_telemetry_stale
+        data_type: UInt8
+        description: 1 when the fleet board marks telemetry stale or missing.
+      - name: predicted_rul_cycles_adjusted
+        data_type: Nullable(Float64)
+        description: Cycles left as of current_cycle. NULL until a prediction exists.
+        data_tests:
+          - non_negative
+      - name: predicted_rul_hours_adjusted
+        data_type: Nullable(Float64)
+        description: Hours left as of current_cycle.
+        data_tests:
+          - non_negative
+      - name: risk_band_adjusted
+        data_type: Nullable(String)
+        description: Escalated risk band (LOW, MEDIUM, HIGH).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["LOW", "MEDIUM", "HIGH"]
+      - name: prediction_age_seconds
+        data_type: Nullable(Float64)
+        description: Seconds since the prediction was scored. Above 900 holds the removal.
+      - name: sensor_trust
+        data_type: LowCardinality(String)
+        description: Engine trust grade, or UNKNOWN when int_latest_sensor_trust has no row.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TRUSTED", "DEGRADED", "UNUSABLE", "UNKNOWN"]
+      - name: removal_action
+        data_type: LowCardinality(String)
+        description: What the shop should do on the next planning pass.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["CONTINUE", "PLAN_REMOVAL", "REMOVE_NEXT_SLOT", "HOLD_UNTRUSTED", "NOT_IN_SERVICE"]
+      - name: removal_reason
+        data_type: LowCardinality(String)
+        description: Why removal_action was chosen.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - "OUTSIDE_PLANNING_WINDOW"
+                  - "RUL_WITHIN_TWICE_HORIZON"
+                  - "MEDIUM_RISK_BAND"
+                  - "RUL_WITHIN_HORIZON"
+                  - "HIGH_RISK_BAND"
+                  - "NO_PREDICTION"
+                  - "STALE_TELEMETRY"
+                  - "STALE_PREDICTION"
+                  - "SENSORS_UNUSABLE"
+                  - "SENSORS_DEGRADED"
+                  - "ALREADY_DOWN"
+      - name: removal_urgency
+        data_type: UInt8
+        description: Sort key, 0 (next slot) through 4 (already off wing).
+        data_tests:
+          - accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 4
+      - name: horizon_cycles
+        data_type: UInt32
+        description: Failure horizon the action was computed with (rul_failure_horizon_cycles).
+      - name: refreshed_at
+        data_type: "DateTime64(3, 'UTC')"
+        description: Time this table was built (UTC).
