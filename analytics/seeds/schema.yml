@@ -1,0 +1,45 @@
+version: 2
+
+seeds:
+  - name: spare_units
+    description: >-
+      Spare serials the shop can claim. Only spare_state ON_SHELF covers a removal.
+      LEASED is promised to another tail, IN_SHOP is the engine being repaired, and
+      UNSERVICEABLE covers nobody. One row per serial. The fleet models are the
+      simulator's JT9D-7R4, CFM56-7B and GE90-115B.
+    columns:
+      - name: serial
+        description: Spare serial. Unique across the seed.
+      - name: engine_model
+        description: Family this serial can replace.
+      - name: spare_state
+        description: ON_SHELF, LEASED, IN_SHOP, or UNSERVICEABLE.
+  - name: shop_parts
+    description: >-
+      Bill of materials by engine model. lead_hours is the replenishment lead when
+      on_hand is below quantity. A line already on hand does not use the lead.
+    columns:
+      - name: engine_model
+        description: Family the line belongs to.
+      - name: part_code
+        description: Part code, unique within the model.
+      - name: lead_hours
+        description: Hours to obtain one more when the crib is short.
+      - name: on_hand
+        description: Units in the crib.
+      - name: quantity
+        description: Units one removal needs.
+  - name: shop_bays
+    description: >-
+      One row per bay. The bay is open for planning_slot and one engine_model.
+      booked_engine_id empty means free. A bay_id is unique, which is what lets
+      rpt_shop_release assign bays with a rank join.
+    columns:
+      - name: bay_id
+        description: Bay identifier. Unique in this seed.
+      - name: planning_slot
+        description: THIS_SHIFT, NEXT_DAY, or THIS_WEEK. LATER is not a bay window.
+      - name: engine_model
+        description: The one family this bay can take.
+      - name: booked_engine_id
+        description: Engine already in the bay, or empty when the bay is free.

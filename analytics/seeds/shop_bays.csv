@@ -1,0 +1,5 @@
+bay_id,planning_slot,engine_model,booked_engine_id
+BAY-1,THIS_SHIFT,JT9D-7R4,
+BAY-2,THIS_SHIFT,CFM56-7B,
+BAY-3,NEXT_DAY,GE90-115B,
+BAY-4,THIS_WEEK,JT9D-7R4,JT9D-001

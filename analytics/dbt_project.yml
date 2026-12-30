@@ -9,7 +9,8 @@
 #           fct_engine_failures, fct_engine_lifecycle_status_time, rpt_fleet_reliability_daily +
 #           rpt_failure_mode_pareto (reliability: availability, MTBF, MTTR, failure modes),
 #           fct_engine_shop_visits + rpt_shop_visit_lead_time (WARNING-to-FAILURE notice),
-#           rpt_engine_removal_plan (shop queue), rpt_stream_slo (consumer-lag SLO),
+#           rpt_engine_removal_plan (shop queue), rpt_shop_release (spare, parts, bay),
+#           rpt_stream_slo (consumer-lag SLO),
 #           rpt_dead_letter_reasons (dead letters by stable reason code)
 #   exposures (models/exposures.yml): the Grafana dashboards and the RUL model
 #
@@ -97,3 +98,24 @@ models:
       +tags: ["silver"]
     gold:
       +tags: ["gold"]
+
+seeds:
+  iot_engine_analytics:
+    spare_units:
+      +column_types:
+        serial: String
+        engine_model: String
+        spare_state: String
+    shop_parts:
+      +column_types:
+        engine_model: String
+        part_code: String
+        lead_hours: Float64
+        on_hand: Int32
+        quantity: Int32
+    shop_bays:
+      +column_types:
+        bay_id: String
+        planning_slot: String
+        engine_model: String
+        booked_engine_id: String
