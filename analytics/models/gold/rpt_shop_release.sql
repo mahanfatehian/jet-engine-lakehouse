@@ -160,7 +160,11 @@ joined as (
             held_bays.bay_id is not null or bay_claim.bay_id is not null, 'BOOKED',
             'NO_BAY'
         ) as LowCardinality(String)) as bay_status,
-        cast(ifNull(held_bays.bay_id, ifNull(bay_claim.bay_id, '')) as String) as bay_id
+        cast(ifNull(held_bays.bay_id, ifNull(bay_claim.bay_id, '')) as String) as bay_id,
+        cast({{ slots_agree_sql(
+            'plan.predicted_rul_hours_adjusted',
+            'plan.predicted_rul_cycles_adjusted'
+        ) }} as UInt8) as slots_agree
     from plan
     left join spare_claim on spare_claim.engine_id = plan.engine_id
     left join parts_roll on parts_roll.engine_model = plan.engine_model
@@ -177,10 +181,10 @@ decided as (
     select
         *,
         cast({{ shop_release_action(
-            'removal_action', 'parts_status', 'spare_status', 'bay_status'
+            'removal_action', 'parts_status', 'spare_status', 'bay_status', 'slots_agree'
         ) }} as LowCardinality(String)) as release_action,
         cast({{ shop_release_reason(
-            'removal_action', 'parts_status', 'spare_status', 'bay_status'
+            'removal_action', 'parts_status', 'spare_status', 'bay_status', 'slots_agree'
         ) }} as LowCardinality(String)) as release_reason
     from joined
 
@@ -200,6 +204,7 @@ select
     parts_status,
     bay_status,
     bay_id,
+    slots_agree,
     release_action,
     release_reason,
     cast({{ release_urgency('release_action') }} as UInt8) as release_urgency,

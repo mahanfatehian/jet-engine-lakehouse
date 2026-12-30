@@ -130,6 +130,10 @@ A parts line already on hand ignores its lead. A short line is `WAITING` when th
 
 A bay is open for one slot and, in the seed, one model. `bay_id` is unique. A this-shift removal cannot take a bay that opens tomorrow. `LATER` is `NOT_THIS_WEEK`, which is not the same sentence as a full shop. An engine that already holds a bay keeps it.
 
+### One clock
+
+`predicted_rul_hours` is cycles times `FLIGHT_HOURS_PER_CYCLE` (default 2). `data_science/slot_agreement.py` and `slots_agree` on `rpt_shop_release` both refuse a row whose hour slot and cycle slot differ. 10 hours and 25 cycles is that row: 25 cycles at 2 hours each is 50 hours, this week, not this shift. A missing clock disagrees. The release holds a next-slot pull (`SLOT_DISAGREES`) and defers a plan. It does not book the bay the hour column named.
+
 ### Interval
 
 `data_science/rul_interval.py` reads the pessimistic bound, the point, and the optimistic bound in cycles. `INSIDE` means the optimistic bound is still within the failure horizon, and it is the only support that may release. `OUTSIDE` means the pessimistic bound is already beyond the horizon, including when the interval is wide. `TOO_WIDE` is an interval that still touches the horizon and is wider than it; that holds the release. `CROSSES` defers it. A missing interval does not block: the caller has no bounds. The prediction table does not store bounds yet, so the mart cannot apply this gate.

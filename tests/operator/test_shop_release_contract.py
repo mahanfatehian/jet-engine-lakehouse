@@ -15,6 +15,7 @@ RESOURCE_REASONS = (
     "OFF_WING",
     "HELD_BY_PLAN",
     "NOT_DUE",
+    "SLOT_DISAGREES",
     "NO_BOM",
     "NO_SLOT",
     "NO_SPARE",

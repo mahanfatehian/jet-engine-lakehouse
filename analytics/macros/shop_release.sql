@@ -31,11 +31,13 @@
 {%- endmacro %}
 
 
-{% macro shop_release_action(removal_action, parts_status, spare_status, bay_status) -%}
+{% macro shop_release_action(removal_action, parts_status, spare_status, bay_status, slots_agree) -%}
     multiIf(
         {{ removal_action }} = 'NOT_IN_SERVICE', 'SKIP',
         {{ removal_action }} = 'HOLD_UNTRUSTED', 'HOLD',
         {{ removal_action }} = 'CONTINUE', 'WATCH',
+        {{ slots_agree }} = 0 and {{ removal_action }} = 'REMOVE_NEXT_SLOT', 'HOLD',
+        {{ slots_agree }} = 0, 'DEFER',
         {{ parts_status }} = 'NO_BOM', 'HOLD',
         {{ parts_status }} = 'NO_SLOT' or {{ bay_status }} = 'NO_SLOT', 'HOLD',
         {{ spare_status }} = 'SHORT', 'DEFER',
@@ -50,11 +52,12 @@
 {%- endmacro %}
 
 
-{% macro shop_release_reason(removal_action, parts_status, spare_status, bay_status) -%}
+{% macro shop_release_reason(removal_action, parts_status, spare_status, bay_status, slots_agree) -%}
     multiIf(
         {{ removal_action }} = 'NOT_IN_SERVICE', 'OFF_WING',
         {{ removal_action }} = 'HOLD_UNTRUSTED', 'HELD_BY_PLAN',
         {{ removal_action }} = 'CONTINUE', 'NOT_DUE',
+        {{ slots_agree }} = 0, 'SLOT_DISAGREES',
         {{ parts_status }} = 'NO_BOM', 'NO_BOM',
         {{ parts_status }} = 'NO_SLOT' or {{ bay_status }} = 'NO_SLOT', 'NO_SLOT',
         {{ spare_status }} = 'SHORT', 'NO_SPARE',
@@ -77,5 +80,16 @@
         {{ action }} = 'WATCH', 3,
         {{ action }} = 'SKIP', 4,
         1
+    )
+{%- endmacro %}
+
+
+{% macro slots_agree_sql(hours, cycles) -%}
+    {#- Same slot test as data_science/slot_agreement.py. flight_hours_per_cycle defaults to 2. -#}
+    {%- set rate = number_var('flight_hours_per_cycle') -%}
+    if(
+        isNull({{ hours }}) or isNull({{ cycles }}) or {{ hours }} < 0 or {{ cycles }} < 0,
+        0,
+        {{ planning_slot_sql(hours) }} = {{ planning_slot_sql('(' ~ cycles ~ ') * ' ~ rate) }}
     )
 {%- endmacro %}

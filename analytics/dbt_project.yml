@@ -35,6 +35,9 @@ vars:
   # the env vars; `--vars` on the command line still takes precedence.
   rul_failure_horizon_cycles: "{{ env_var('RUL_FAILURE_HORIZON_CYCLES', '25') }}"
   rul_cap_cycles: "{{ env_var('RUL_CAP_CYCLES', '125') }}"
+  # Hours implied by one predicted cycle. slot_agreement.py and rpt_shop_release both use it.
+  # A row whose hour slot and cycle slot disagree must not book a bay from the hour column.
+  flight_hours_per_cycle: "{{ env_var('FLIGHT_HOURS_PER_CYCLE', '2.0') }}"
   # Training window of mart_rul_training_features: the newest N completed lifecycles of every
   # engine. Bounds the cost of the mart rebuild (every dbt run) and the training set.
   mart_max_lifecycles_per_engine: 50

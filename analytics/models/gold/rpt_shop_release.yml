@@ -52,6 +52,11 @@ models:
       - name: bay_id
         data_type: String
         description: Bay assigned to this engine, or empty when none was booked.
+      - name: slots_agree
+        data_type: UInt8
+        description: >-
+          1 when the aged hours and the aged cycles, at flight_hours_per_cycle, name the same
+          planning slot. 0 holds a next-slot pull and defers a plan. A missing clock is 0.
       - name: release_action
         data_type: LowCardinality(String)
         description: RELEASE, DEFER, HOLD, WATCH, or SKIP after the resource gates.
