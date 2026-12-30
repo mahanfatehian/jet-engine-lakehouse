@@ -1,0 +1,183 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "Shop release from rpt_shop_release: a removal the shelf, the bill of materials and a bay can take. This board does not see the prediction interval or a paging stream; the shop CSV applies those gates before an engine is pulled.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": ["jet-engine-lakehouse"],
+      "targetBlank": false,
+      "title": "Jet Engine Lakehouse",
+      "type": "dashboards",
+      "url": ""
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "id": 1,
+      "title": "Released",
+      "description": "Engines the resource gates will let the shop pull. Confirm the shop CSV before the work order: the interval and the stream are not on this panel.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 4, "w": 8, "x": 0, "y": 0},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT count() AS engines FROM rpt_shop_release FINAL WHERE release_action = 'RELEASE' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Held",
+      "description": "A hold is not a logistics delay. The bill of materials is missing, the slot is unknown, or the removal plan itself is untrusted.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 4, "w": 8, "x": 8, "y": 0},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT count() AS engines FROM rpt_shop_release FINAL WHERE release_action = 'HOLD' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "orange", "value": null}, {"color": "red", "value": 1}]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "Deferred",
+      "description": "Due, or planned, but the spare, the parts lead or the bay cannot take the engine in this slot.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 4, "w": 8, "x": 16, "y": 0},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT count() AS engines FROM rpt_shop_release FINAL WHERE release_action = 'DEFER' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "blue", "value": null}]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}
+    },
+    {
+      "type": "table",
+      "id": 4,
+      "title": "Why it is not a release",
+      "description": "Resource reasons only. NO_SPARE, PARTS_LATE, PARTS_WAITING, NO_BAY and NO_BOM are the ones a planner can act on without opening the model card.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT release_reason, count() AS engines FROM rpt_shop_release FINAL WHERE release_action IN ('HOLD', 'DEFER') AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id) GROUP BY release_reason ORDER BY engines DESC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true, "cellHeight": "sm", "footer": {"show": false}}
+    },
+    {
+      "type": "table",
+      "id": 5,
+      "title": "Release queue",
+      "description": "Same columns as the shop CSV, most urgent first. An empty claimed serial or bay id means the gate did not assign one.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 12},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT engine_id, engine_model, release_action, release_reason, release_urgency, removal_action, planning_slot, spare_status, claimed_serial, parts_status, bay_status, bay_id FROM rpt_shop_release FINAL WHERE $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id) ORDER BY release_urgency, removal_urgency, engine_id",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true, "cellHeight": "sm", "footer": {"show": false}}
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 42,
+  "tags": ["jet-engine-lakehouse", "shop"],
+  "templating": {
+    "list": [
+      {
+        "current": {"selected": true, "text": ["All"], "value": ["$__all"]},
+        "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+        "definition": "SELECT engine_id FROM raw_engine_status_registry GROUP BY engine_id HAVING argMax(is_deleted, cdc_lsn) = 0 ORDER BY engine_id",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Engine",
+        "multi": true,
+        "name": "engine_id",
+        "options": [],
+        "query": {
+          "editorType": "sql",
+          "rawSql": "SELECT engine_id FROM raw_engine_status_registry GROUP BY engine_id HAVING argMax(is_deleted, cdc_lsn) = 0 ORDER BY engine_id"
+        },
+        "refresh": 1,
+        "regex": "",
+        "type": "query",
+        "sort": 1
+      }
+    ]
+  },
+  "time": {"from": "now-6h", "to": "now"},
+  "timepicker": {},
+  "timezone": "utc",
+  "title": "Shop Release",
+  "uid": "jet-engine-shop-release",
+  "version": 1
+}

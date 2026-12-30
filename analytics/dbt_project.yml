@@ -9,7 +9,8 @@
 #           fct_engine_failures, fct_engine_lifecycle_status_time, rpt_fleet_reliability_daily +
 #           rpt_failure_mode_pareto (reliability: availability, MTBF, MTTR, failure modes),
 #           fct_engine_shop_visits + rpt_shop_visit_lead_time (WARNING-to-FAILURE notice),
-#           rpt_engine_removal_plan (shop queue), rpt_stream_slo (consumer-lag SLO),
+#           rpt_engine_removal_plan (shop queue), rpt_shop_release (spare, parts, bay),
+#           rpt_stream_slo (consumer-lag SLO),
 #           rpt_dead_letter_reasons (dead letters by stable reason code)
 #   exposures (models/exposures.yml): the Grafana dashboards and the RUL model
 #
@@ -34,6 +35,9 @@ vars:
   # the env vars; `--vars` on the command line still takes precedence.
   rul_failure_horizon_cycles: "{{ env_var('RUL_FAILURE_HORIZON_CYCLES', '25') }}"
   rul_cap_cycles: "{{ env_var('RUL_CAP_CYCLES', '125') }}"
+  # Hours implied by one predicted cycle. slot_agreement.py and rpt_shop_release both use it.
+  # A row whose hour slot and cycle slot disagree must not book a bay from the hour column.
+  flight_hours_per_cycle: "{{ env_var('FLIGHT_HOURS_PER_CYCLE', '2.0') }}"
   # Training window of mart_rul_training_features: the newest N completed lifecycles of every
   # engine. Bounds the cost of the mart rebuild (every dbt run) and the training set.
   mart_max_lifecycles_per_engine: 50
@@ -97,3 +101,24 @@ models:
       +tags: ["silver"]
     gold:
       +tags: ["gold"]
+
+seeds:
+  iot_engine_analytics:
+    spare_units:
+      +column_types:
+        serial: String
+        engine_model: String
+        spare_state: String
+    shop_parts:
+      +column_types:
+        engine_model: String
+        part_code: String
+        lead_hours: Float64
+        on_hand: Int32
+        quantity: Int32
+    shop_bays:
+      +column_types:
+        bay_id: String
+        planning_slot: String
+        engine_model: String
+        booked_engine_id: String
