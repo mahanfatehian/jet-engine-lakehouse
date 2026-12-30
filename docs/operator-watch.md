@@ -93,8 +93,49 @@ Dead-letter `error` sentences are charted as the codes in
 classifier does not know. A new decoder error shows up there until a prefix is added, in
 the Python tuple and in `rpt_dead_letter_reasons.sql`, in the same order.
 
+A dead-letter row is not put back on the topic. `streaming/replay_policy.py` puts every
+code in `dead_letter_reasons.REASON_CODES` into one disposition: payload-contract
+failures (`NULL_REQUIRED`, `MISSING_IMAGE`, `INVALID_TIMESTAMP`, and the rest of that
+set) are `DROP`, decode failures (`AVRO_DECODE`, `MALFORMED_ENVELOPE`, `BAD_MAGIC`,
+`SHORT_HEADER`, `TOO_MANY_CHANNELS`) are `POISON`, and `UNCLASSIFIED` is `QUARANTINE`.
+Nothing the job emits today is `RETRY`. A code that is not in one of those sets is
+refused, so a new decoder error cannot be replayed by default.
+
+## Shop release
+
+The removal plan says the number is due. `rpt_shop_release` says whether the shop can
+take the engine. Grafana charts it on **Shop Release**
+(`infrastructure/grafana/dashboards/shop-release.json`). The shop CSV
+(`data_science/release_export.py`) uses the same release columns, most urgent first.
+`release_urgency` in that file is rewritten from the action, so a stale rank cannot
+sort a release behind a hold.
+
+| `release_action` | Urgency | When |
+|---|---|---|
+| `RELEASE` | 0 | The removal is `REMOVE_NEXT_SLOT`, the interval sits inside the horizon, the stream is not paging, a spare serial was claimed, every parts line is on hand, and a bay in that slot was booked |
+| `HOLD` | 1 | The number must not be used. The removal plan is already `HOLD_UNTRUSTED`, the stream is paging, the interval is wider than the horizon, the bill of materials is missing, or the slot is unknown |
+| `DEFER` | 2 | The engine stays on wing. A plan rather than a next-slot pull, a short shelf, a parts lead that misses the slot, parts that can still arrive inside the slot, or no free bay |
+| `WATCH` | 3 | `CONTINUE`. Not a shop job |
+| `SKIP` | 4 | `NOT_IN_SERVICE`. Already off wing |
+
+A hold is decided before a defer. An untrusted removal stays `HELD_BY_PLAN` even when the shelf is full. A paging stream stays `STREAM_PAGE` even when the interval is wide and the shelf is short. A wide interval stays `INTERVAL_TOO_WIDE` before anyone looks at the spare.
+
+The mart applies the resource gates only. It does not see a prediction interval or a paging stream, and the Shop Release board does not chart those reasons. `decide_release` applies them, and that result is what the CSV writes.
+
+### Shelf, parts, bay
+
+Seeds `spare_units`, `shop_parts` and `shop_bays` are the shop the mart reads. Only `ON_SHELF` covers a removal. `LEASED` is already promised, `IN_SHOP` is the engine being repaired, `UNSERVICEABLE` covers nobody. Two engines of one family do not share a serial: the more urgent one (then the lower aged RUL, a missing RUL last, then the engine id) takes the lowest serial.
+
+A parts line already on hand ignores its lead. A short line is `WAITING` when the lead fits the planning slot and `LATE` when it does not. The boundaries are the planning slot's, inclusive: 12 hours this shift, 24 the next day, 168 this week. An empty bill is `NO_BOM`, not ready. `LATER` has no finite budget, so a short line is waiting rather than late. `UNKNOWN` is `NO_SLOT`.
+
+A bay is open for one slot and, in the seed, one model. `bay_id` is unique. A this-shift removal cannot take a bay that opens tomorrow. `LATER` is `NOT_THIS_WEEK`, which is not the same sentence as a full shop. An engine that already holds a bay keeps it.
+
+### Interval
+
+`data_science/rul_interval.py` reads the pessimistic bound, the point, and the optimistic bound in cycles. `INSIDE` means the optimistic bound is still within the failure horizon, and it is the only support that may release. `OUTSIDE` means the pessimistic bound is already beyond the horizon, including when the interval is wide. `TOO_WIDE` is an interval that still touches the horizon and is wider than it; that holds the release. `CROSSES` defers it. A missing interval does not block: the caller has no bounds. The prediction table does not store bounds yet, so the mart cannot apply this gate.
+
 ## What this is not
 
-The removal action is not a work order. FAILURE still opens the simulator's maintenance
-row the way it always has. The queue tells a planner which engines to look at before that
-happens, and which numbers not to trust.
+The removal action is not a work order, and neither is the release. FAILURE still opens the simulator's maintenance
+row the way it always has. RELEASE means the gates above passed. The queue tells a planner which engines to look at before that
+happens, which numbers not to trust, and which of the due engines the shelf can actually take.
