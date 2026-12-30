@@ -1,6 +1,6 @@
 version: 2
 
-# Consumers of the dbt project outside dbt: the seven provisioned Grafana dashboards
+# Consumers of the dbt project outside dbt: the eight provisioned Grafana dashboards
 # (infrastructure/grafana/dashboards/*.json, read through the read-only ClickHouse datasource) and
 # the RUL model (data_science/). depends_on lists every model and source their queries read, so
 # `dbt ls --select +exposure:<name>` and the docs lineage graph show what a change upstream
@@ -137,6 +137,22 @@ exposures:
     depends_on:
       - ref('rpt_stream_slo')
       - ref('rpt_dead_letter_reasons')
+      - source('engine_raw', 'raw_engine_status_registry')
+    owner:
+      name: Jet Engine Lakehouse maintainers
+
+  - name: shop_release_dashboard
+    label: Shop Release
+    type: dashboard
+    maturity: medium
+    url: http://localhost:3000/d/jet-engine-shop-release
+    description: >
+      Shop board (infrastructure/grafana/dashboards/shop-release.json): which removal-plan
+      rows the spare shelf, the bill of materials and a bay can take. Ordered by
+      release_urgency. The prediction interval and a paging stream are applied on the
+      shop CSV, not on this board.
+    depends_on:
+      - ref('rpt_shop_release')
       - source('engine_raw', 'raw_engine_status_registry')
     owner:
       name: Jet Engine Lakehouse maintainers

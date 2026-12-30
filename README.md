@@ -97,7 +97,7 @@ flowchart LR
         INFER["Batch / live inference"]
     end
     ORCH(["Orchestrator<br/>pipeline_runner.py"])
-    GRAF["Grafana<br/>7 dashboards"]
+    GRAF["Grafana<br/>8 dashboards"]
 
     SIM -- "INSERT + UPDATE" --> PG
     PG -- "WAL · pgoutput" --> DBZ
@@ -134,7 +134,7 @@ flowchart LR
 | Lakehouse | `minio` + `minio-init` | `pgsty/minio`, `pgsty/mc` | S3 bucket `lakehouse` with `bronze/ silver/ gold/ ml-artifacts/`; raw HF frames expire after a day |
 | OLAP | `clickhouse` | `clickhouse/clickhouse-server:26.8` | raw CDC and HF feature tables, dbt models, predictions |
 | Jobs | `orchestrator` | built from [`data_science/Dockerfile`](data_science/Dockerfile) | schedules dbt, snapshots, training and inference |
-| Dashboards | `grafana` | built from [`infrastructure/grafana/`](infrastructure/grafana) | 7 provisioned dashboards on a read-only ClickHouse account |
+| Dashboards | `grafana` | built from [`infrastructure/grafana/`](infrastructure/grafana) | 8 provisioned dashboards on a read-only ClickHouse account |
 
 The deep dive into each hop, the CDC event semantics and the data model is in
 **[docs/architecture.md](docs/architecture.md)**. The engine physics, features, labels and the
@@ -610,7 +610,7 @@ cycles of 10 s, and its availability from 0.998 to 0.988.
 ## Dashboards
 
 Grafana (http://localhost:3000, `admin` / `admin`, anonymous access off) opens on the fleet board.
-The ClickHouse datasource and the seven dashboards are provisioned from
+The ClickHouse datasource and the eight dashboards are provisioned from
 [`infrastructure/grafana/`](infrastructure/grafana), and Grafana reads through a dedicated
 ClickHouse account that can only run queries, never write.
 
@@ -772,7 +772,7 @@ jet-engine-lakehouse/
 │   ├── schemas/engine_sensor_frame.avsc  # Avro contract of the HF sensor frames
 │   ├── minio/init-buckets.sh       # lakehouse bucket, medallion zones, raw-frame expiry
 │   ├── clickhouse/                 # DDL (init-db.sql), read-only Grafana user, verify.sql, dr-drill.sh
-│   └── grafana/                    # image with the ClickHouse plugin, datasource, 7 dashboards
+│   └── grafana/                    # image with the ClickHouse plugin, datasource, 8 dashboards
 ├── simulator/                      # fleet physics, Postgres writer, HF frame producer, load test
 ├── streaming/                      # Spark Structured Streaming: Kafka -> MinIO + ClickHouse, FFT features
 ├── analytics/                      # dbt-clickhouse project: silver + gold models and tests
