@@ -1,0 +1,71 @@
+version: 2
+
+models:
+  - name: rpt_shop_release
+    description: >-
+      Whether the shop can act on rpt_engine_removal_plan. spare_status, parts_status
+      and bay_status come from the spare_units, shop_parts and shop_bays seeds.
+      release_action follows data_science/shop_release.py for those resource gates.
+      A prediction interval and a paging stream are not on this table; the shop CSV
+      applies them in decide_release. One on-shelf serial and one free bay are claimed
+      per model, most urgent engine first. Table (rebuilt every run) on
+      ReplacingMergeTree ordered by (release_urgency, engine_id).
+    config:
+      tags: ["gold", "rul", "shop"]
+    columns:
+      - name: engine_id
+        data_type: LowCardinality(String)
+        description: Engine identifier from the removal plan.
+      - name: engine_model
+        data_type: LowCardinality(String)
+        description: Engine family the spare, the parts and the bay are matched on.
+      - name: removal_action
+        data_type: LowCardinality(String)
+        description: Shop action copied from rpt_engine_removal_plan.
+      - name: removal_reason
+        data_type: LowCardinality(String)
+        description: Why the removal action was chosen.
+      - name: removal_urgency
+        data_type: UInt8
+        description: Removal queue rank, 0 for the next slot.
+      - name: predicted_rul_cycles_adjusted
+        data_type: Nullable(Float64)
+        description: Aged remaining cycles. NULL when the removal plan has no prediction.
+      - name: predicted_rul_hours_adjusted
+        data_type: Nullable(Float64)
+        description: Aged remaining hours. The planning slot is read from this column.
+      - name: planning_slot
+        data_type: LowCardinality(String)
+        description: THIS_SHIFT, NEXT_DAY, THIS_WEEK, LATER, or UNKNOWN from the aged hours.
+      - name: spare_status
+        data_type: LowCardinality(String)
+        description: COVERED, SHORT, or NOT_REQUIRED when the removal action does not claim a serial.
+      - name: claimed_serial
+        data_type: String
+        description: On-shelf serial assigned to this engine, or empty when none was claimed.
+      - name: parts_status
+        data_type: LowCardinality(String)
+        description: READY, WAITING, LATE, NO_BOM, or NO_SLOT for the model's bill of materials.
+      - name: bay_status
+        data_type: LowCardinality(String)
+        description: BOOKED, NO_BAY, NO_SLOT, NOT_THIS_WEEK, or NOT_REQUIRED.
+      - name: bay_id
+        data_type: String
+        description: Bay assigned to this engine, or empty when none was booked.
+      - name: slots_agree
+        data_type: UInt8
+        description: >-
+          1 when the aged hours and the aged cycles, at flight_hours_per_cycle, name the same
+          planning slot. 0 holds a next-slot pull and defers a plan. A missing clock is 0.
+      - name: release_action
+        data_type: LowCardinality(String)
+        description: RELEASE, DEFER, HOLD, WATCH, or SKIP after the resource gates.
+      - name: release_reason
+        data_type: LowCardinality(String)
+        description: Why release_action was chosen. Interval and stream reasons are not produced here.
+      - name: release_urgency
+        data_type: UInt8
+        description: Sort key, 0 (may leave the wing) through 4 (already off wing).
+      - name: refreshed_at
+        data_type: "DateTime64(3, 'UTC')"
+        description: Time this table was built (UTC).
