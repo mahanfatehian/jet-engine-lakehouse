@@ -1,0 +1,5 @@
+person_id,engine_model,workscope,hours_remaining
+CREW-1,JT9D-7R4,FAN,40
+CREW-2,JT9D-7R4,HOT_SECTION,10
+CREW-3,CFM56-7B,OIL_SYSTEM,12
+CREW-4,GE90-115B,FULL,48
