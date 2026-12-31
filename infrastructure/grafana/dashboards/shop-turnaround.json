@@ -1,0 +1,202 @@
+{
+  "annotations": {"list": []},
+  "description": "Shop turnaround from rpt_shop_turnaround: a release the route, the workscope, the bay rating, the kit, the crew and a test cell can induct. This board does not preempt a bay and it does not return an engine to the wing.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": ["jet-engine-lakehouse"],
+      "targetBlank": false,
+      "title": "Jet Engine Lakehouse",
+      "type": "dashboards",
+      "url": ""
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "id": 1,
+      "title": "Inducted",
+      "description": "Engines the induction gates will let the shop put on a stand. A release that has not reached INDUCT is not a job yet.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 4, "w": 8, "x": 0, "y": 0},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT count() AS engines FROM rpt_shop_turnaround FINAL WHERE induction_action = 'INDUCT' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Held",
+      "description": "A hold is not a delay. The job is unnamed, the route is missing, the kit bill is missing, or the crew card is missing or expired.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 4, "w": 8, "x": 8, "y": 0},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT count() AS engines FROM rpt_shop_turnaround FINAL WHERE induction_action = 'HOLD' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "orange", "value": null}, {"color": "red", "value": 1}]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "Deferred",
+      "description": "The engine stays where it is. The drive misses the slot, the bay is not rated for the workscope, the turnaround overshoots, the kit is short, or no cell is free.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 4, "w": 8, "x": 16, "y": 0},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT count() AS engines FROM rpt_shop_turnaround FINAL WHERE induction_action = 'DEFER' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "blue", "value": null}]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}
+    },
+    {
+      "type": "table",
+      "id": 4,
+      "title": "Why it is not inducted",
+      "description": "UNSPECIFIED_SCOPE, NO_ROUTE, TRANSIT_MISSES, BAY_UNRATED and TURNAROUND_OVERSHOOT are the reasons a planner can act on without opening the test-cell card.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT induction_reason, count() AS engines FROM rpt_shop_turnaround FINAL WHERE induction_action IN ('HOLD', 'DEFER') AND induction_reason IN ('UNSPECIFIED_SCOPE', 'NO_ROUTE', 'TRANSIT_MISSES', 'BAY_UNRATED', 'TURNAROUND_OVERSHOOT', 'NO_KIT', 'NO_CREW', 'CREW_EXPIRED', 'KIT_SHORT', 'CREW_UNQUALIFIED', 'NO_CELL', 'NO_SLOT', 'NOT_THIS_WEEK', 'NOT_RELEASED') AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id) GROUP BY induction_reason ORDER BY engines DESC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true, "cellHeight": "sm", "footer": {"show": false}}
+    },
+    {
+      "type": "table",
+      "id": 5,
+      "title": "Workscope mix",
+      "description": "Named jobs only. UNSPECIFIED is a hold, not a workscope, and it is counted on the reason table.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT workscope, induction_action, count() AS engines FROM rpt_shop_turnaround FINAL WHERE workscope != 'UNSPECIFIED' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id) GROUP BY workscope, induction_action ORDER BY workscope, induction_action",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true, "cellHeight": "sm", "footer": {"show": false}}
+    },
+    {
+      "type": "table",
+      "id": 6,
+      "title": "Induction queue",
+      "description": "Same columns the induction CSV writes, most urgent first. An empty person or cell means that gate did not assign one.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 12},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT engine_id, engine_model, induction_action, induction_reason, induction_urgency, release_action, planning_slot, workscope, station, transit_status, rating_status, bay_id, crew_status, person_id, kit_status, cell_status, cell_id FROM rpt_shop_turnaround FINAL WHERE $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id) ORDER BY induction_urgency, release_urgency, engine_id",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true, "cellHeight": "sm", "footer": {"show": false}}
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 42,
+  "tags": ["jet-engine-lakehouse", "shop"],
+  "templating": {
+    "list": [
+      {
+        "current": {"selected": true, "text": ["All"], "value": ["$__all"]},
+        "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+        "definition": "SELECT engine_id FROM raw_engine_status_registry GROUP BY engine_id HAVING argMax(is_deleted, cdc_lsn) = 0 ORDER BY engine_id",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Engine",
+        "multi": true,
+        "name": "engine_id",
+        "options": [],
+        "query": {
+          "editorType": "sql",
+          "rawSql": "SELECT engine_id FROM raw_engine_status_registry GROUP BY engine_id HAVING argMax(is_deleted, cdc_lsn) = 0 ORDER BY engine_id"
+        },
+        "refresh": 1,
+        "regex": "",
+        "type": "query",
+        "sort": 1
+      }
+    ]
+  },
+  "time": {"from": "now-6h", "to": "now"},
+  "timepicker": {},
+  "timezone": "utc",
+  "title": "Shop Turnaround",
+  "uid": "jet-engine-shop-turnaround",
+  "version": 1
+}

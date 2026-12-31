@@ -43,3 +43,87 @@ seeds:
         description: The one family this bay can take.
       - name: booked_engine_id
         description: Engine already in the bay, or empty when the bay is free.
+  - name: shop_jobs
+    description: >-
+      The job a planner has named for an engine: the station it leaves from and the
+      workscope the bay is being asked to open. An engine with no row is UNSPECIFIED
+      on rpt_shop_turnaround, which holds the induction.
+    columns:
+      - name: engine_id
+        description: Engine the job belongs to. Unique in this seed.
+      - name: station
+        description: Station code joined to shop_transit.
+      - name: workscope
+        description: FAN, HOT_SECTION, OIL_SYSTEM, or FULL.
+  - name: shop_transit
+    description: >-
+      Hours from a station to the shop. A station that is not listed is a missing
+      route, not a long drive. The budgets are the planning slot's.
+    columns:
+      - name: station
+        description: Station code. Unique in this seed.
+      - name: transit_hours
+        description: Hours to the shop, inclusive of the slot boundary.
+  - name: shop_work_standards
+    description: >-
+      Standard bay hours and test-cell hours of each workscope. FULL is its own
+      number, not the sum of the three modules. Matches data_science/workscope.py.
+    columns:
+      - name: workscope
+        description: FAN, HOT_SECTION, OIL_SYSTEM, or FULL. Unique in this seed.
+      - name: standard_hours
+        description: Bay labour hours.
+      - name: test_hours
+        description: Hours the test cell keeps the engine after the bay.
+  - name: shop_bay_ratings
+    description: >-
+      Workscopes a bay is tooled for. Listing the three modules does not rate the
+      bay for FULL, and listing FULL does not rate it for a module.
+    columns:
+      - name: bay_id
+        description: Bay identifier from shop_bays.
+      - name: workscope
+        description: One workscope this bay can open. Unique per bay.
+  - name: shop_kits
+    description: >-
+      Consumable kits, not the rotable bill. One induction consumes quantity of
+      every line of that model and workscope. A short line blocks the kit.
+    columns:
+      - name: engine_model
+        description: Family the kit belongs to.
+      - name: workscope
+        description: Visit the kit is for. A fan kit does not cover a hot section.
+      - name: kit_code
+        description: Crib code, unique within the model and workscope.
+      - name: on_hand
+        description: Units in the crib.
+      - name: quantity
+        description: Units one induction consumes.
+  - name: shop_crew
+    description: >-
+      One card per person. The card covers one model and one workscope, and only
+      while hours_remaining is at least the workscope's standard hours. A person
+      id is unique so the turnaround rank join cannot put one person on two engines.
+    columns:
+      - name: person_id
+        description: Person. Unique in this seed.
+      - name: engine_model
+        description: Family the person may sign.
+      - name: workscope
+        description: The one visit the card covers. FULL does not cover a module.
+      - name: hours_remaining
+        description: Hours until the rating lapses.
+  - name: shop_test_cells
+    description: >-
+      One row per test cell. The cell is open for planning_slot and one engine_model.
+      booked_engine_id empty means free. A cell is not booked when the turnaround
+      (transit plus standard hours plus test hours) is longer than the slot.
+    columns:
+      - name: cell_id
+        description: Cell identifier. Unique in this seed.
+      - name: planning_slot
+        description: THIS_SHIFT, NEXT_DAY, or THIS_WEEK.
+      - name: engine_model
+        description: The one family this cell can run.
+      - name: booked_engine_id
+        description: Engine already in the cell, or empty when the cell is free.

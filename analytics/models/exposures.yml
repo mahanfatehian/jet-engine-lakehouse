@@ -1,6 +1,6 @@
 version: 2
 
-# Consumers of the dbt project outside dbt: the eight provisioned Grafana dashboards
+# Consumers of the dbt project outside dbt: the nine provisioned Grafana dashboards
 # (infrastructure/grafana/dashboards/*.json, read through the read-only ClickHouse datasource) and
 # the RUL model (data_science/). depends_on lists every model and source their queries read, so
 # `dbt ls --select +exposure:<name>` and the docs lineage graph show what a change upstream
@@ -153,6 +153,22 @@ exposures:
       shop CSV, not on this board.
     depends_on:
       - ref('rpt_shop_release')
+      - source('engine_raw', 'raw_engine_status_registry')
+    owner:
+      name: Jet Engine Lakehouse maintainers
+
+  - name: shop_turnaround_dashboard
+    label: Shop Turnaround
+    type: dashboard
+    maturity: medium
+    url: http://localhost:3000/d/jet-engine-shop-turnaround
+    description: >
+      Induction board (infrastructure/grafana/dashboards/shop-turnaround.json): which released
+      engines have a route, a named workscope, a rated bay, a kit, a current crew card and a
+      test cell whose turnaround fits the slot. Ordered by induction_urgency. An AOG preempt
+      and a return to the wing are not on this board.
+    depends_on:
+      - ref('rpt_shop_turnaround')
       - source('engine_raw', 'raw_engine_status_registry')
     owner:
       name: Jet Engine Lakehouse maintainers

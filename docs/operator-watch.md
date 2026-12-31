@@ -140,6 +140,46 @@ A bay is open for one slot and, in the seed, one model. `bay_id` is unique. A th
 
 ## What this is not
 
-The removal action is not a work order, and neither is the release. FAILURE still opens the simulator's maintenance
-row the way it always has. RELEASE means the gates above passed. The queue tells a planner which engines to look at before that
-happens, which numbers not to trust, and which of the due engines the shelf can actually take.
+The removal action is not a work order, and neither is the release or the induction. FAILURE still opens the simulator's maintenance
+row the way it always has. INDUCT means the gates above passed. The queue tells a planner which engines to look at before that
+happens, which numbers not to trust, which of the due engines the shelf can actually take, and which of those the shop can
+put on a stand today.
+
+## Shop turnaround
+
+A release is permission to pull. `rpt_shop_turnaround` says whether the shop can induct the engine. Grafana charts it on **Shop Turnaround**
+(`infrastructure/grafana/dashboards/shop-turnaround.json`). The induction CSV
+(`data_science/induction_export.py`) uses the same induction columns, most urgent first.
+`induction_urgency` in that file is rewritten from the action.
+
+| `induction_action` | Urgency | When |
+|---|---|---|
+| `INDUCT` | 0 | The release is `RELEASE`, the workscope is named, the route fits, the bay is rated for that workscope, the turnaround fits, the kit is on the crib, a current crew card was assigned, and a test cell was booked |
+| `HOLD` | 1 | The job must not start. The release is already a hold, the workscope was not named, the slot or the route is missing, the kit bill is missing, or the crew roster is empty or expired |
+| `DEFER` | 2 | The engine stays put. The release was a defer, the drive misses the slot, the bay is not rated, the turnaround overshoots, the kit is short, nobody is qualified, or no cell is free |
+| `WATCH` | 3 | The release is `WATCH`. Not a shop job |
+| `SKIP` | 4 | The release is `SKIP`. Already off wing |
+
+An earlier gate wins, even when a later one would have been a hold. An engine with no route is `NO_ROUTE`, not `CREW_EXPIRED`. Among the crib and the crew, a hold beats a defer: an expired card is the reason before a short kit.
+
+The mart does not preempt a bay and it does not return an engine to the wing. Those two decisions are not columns a board can chart yet.
+
+### Route, workscope, rating
+
+`shop_jobs` names the station and the workscope. No row is `UNSPECIFIED`, and that holds. The workscope is the supporting channel in `data_science/workscope.py`: vibration is `FAN`, EGT is `HOT_SECTION`, oil pressure is `OIL_SYSTEM`, and two or more are `FULL`. `FULL` is 36 bay hours and 4 test hours. That is not 8 + 18 + 6, and it is not 2 + 3 + 2.
+
+`shop_transit` is the drive. The budgets are the planning slot's, inclusive: 12, 24 and 168. A station that is not on the table is `NO_ROUTE`. `LATER` is `NOT_THIS_WEEK`. `UNKNOWN` is `NO_SLOT`.
+
+`shop_bay_ratings` is the tooling, not the model. A bay rated for the three modules is not rated for `FULL`, and a bay rated `FULL` is not rated for a module. `BAY_UNRATED` defers.
+
+### Kit, crew, cell
+
+A kit is not a rotable line. `shop_kits` is consumed one induction at a time, most urgent first, and only by a release the route, the rating and the turnaround would still allow. A fan kit does not cover a hot section. No line for the workscope is `NO_KIT` (a hold). A line with nothing on the shelf is `KIT_SHORT` (a defer).
+
+`shop_crew` is one card per person, for one model and one workscope. The card has to have at least the standard hours left. Ten hours against an 18-hour hot section is `CREW_EXPIRED`, a hold, and the person is not assigned. A card for `FULL` does not sign a fan. The lowest person id wins. A second engine, once that person is taken, is `NO_CREW`.
+
+The turnaround is transit plus standard hours plus test hours. Strictly longer than the slot is `TURNAROUND_OVERSHOOT`, and that engine does not take a cell. `shop_test_cells` then books the lowest free cell for the slot and the model. An engine already in a cell keeps it when the hours fit.
+
+### What is still not a work order
+
+`data_science/preempt.py` lets a this-shift removal inside 25 cycles take a bay a plan is sitting on. It will not move an engine that is already inducted, and it will not take a second bay when it already has one. `data_science/return_to_service.py` returns the engine only when it was inducted, the test cell passed the inducted serial, and the serial on the wing is the spare the release claimed. A pass on a different serial is `SERIAL_MISMATCH`. A failed test of the right serial is `TEST_FAILED`. Neither of those is a column of `rpt_shop_turnaround`.

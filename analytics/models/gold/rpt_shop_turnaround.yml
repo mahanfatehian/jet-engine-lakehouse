@@ -1,0 +1,94 @@
+version: 2
+
+models:
+  - name: rpt_shop_turnaround
+    description: >-
+      Whether a row on rpt_shop_release may be inducted. station and workscope come from
+      shop_jobs; a missing job is UNSPECIFIED and holds. transit_status uses shop_transit
+      and the planning-slot hour budgets. rating_status is the bay's shop_bay_ratings row
+      for that workscope, not the model booking. kit_status, crew_status and cell_status
+      claim scarce stock only for a RELEASE the route, the rating and the turnaround would
+      still allow. induction_action follows data_science/induction.py. An AOG preempt and
+      a return to the wing are not on this table. Table (rebuilt every run) on
+      ReplacingMergeTree ordered by (induction_urgency, engine_id).
+    config:
+      tags: ["gold", "rul", "shop"]
+    columns:
+      - name: engine_id
+        data_type: LowCardinality(String)
+        description: Engine identifier from the shop release.
+      - name: engine_model
+        data_type: LowCardinality(String)
+        description: Family the kit, the crew card and the test cell are matched on.
+      - name: release_action
+        data_type: LowCardinality(String)
+        description: RELEASE, DEFER, HOLD, WATCH, or SKIP copied from rpt_shop_release.
+      - name: release_reason
+        data_type: LowCardinality(String)
+        description: Why the release action was chosen. Induction does not reopen it.
+      - name: release_urgency
+        data_type: UInt8
+        description: Release queue rank, 0 when the engine may leave the wing.
+      - name: planning_slot
+        data_type: LowCardinality(String)
+        description: THIS_SHIFT, NEXT_DAY, THIS_WEEK, LATER, or UNKNOWN from the release.
+      - name: predicted_rul_cycles_adjusted
+        data_type: Nullable(Float64)
+        description: Aged remaining cycles, used only to order scarce claims. NULL sorts last.
+      - name: claimed_serial
+        data_type: String
+        description: Spare serial the release claimed, or empty. Induction does not assign another.
+      - name: station
+        data_type: String
+        description: Station the job seed named, or empty when the engine has no job row.
+      - name: workscope
+        data_type: LowCardinality(String)
+        description: FAN, HOT_SECTION, OIL_SYSTEM, FULL, or UNSPECIFIED when the job was not named.
+      - name: transit_hours
+        data_type: Nullable(Float64)
+        description: Hours from the station to the shop. NULL when the station is not on the route table.
+      - name: transit_status
+        data_type: LowCardinality(String)
+        description: FITS, MISSES, NO_ROUTE, NO_SLOT, or NOT_THIS_WEEK.
+      - name: standard_hours
+        data_type: Nullable(Float64)
+        description: Bay labour for the workscope. NULL when the workscope is unspecified.
+      - name: test_hours
+        data_type: Nullable(Float64)
+        description: Test-cell hours for the workscope. NULL when the workscope is unspecified.
+      - name: rating_status
+        data_type: LowCardinality(String)
+        description: RATED, UNRATED, or UNSPECIFIED. FULL is not implied by the three module ratings.
+      - name: bay_id
+        data_type: String
+        description: Bay the release booked, or empty. The rating is looked up on this id.
+      - name: crew_status
+        data_type: LowCardinality(String)
+        description: >-
+          COVERED, EXPIRED, UNQUALIFIED, NO_CREW, or UNSPECIFIED. COVERED on a row that was
+          not in the claim queue means a current card exists; person_id is set only when
+          this engine was given that card.
+      - name: person_id
+        data_type: String
+        description: Person assigned to this engine, or empty when nobody was assigned.
+      - name: kit_status
+        data_type: LowCardinality(String)
+        description: READY, SHORT, NO_KIT, or UNSPECIFIED. A kit of another workscope does not count.
+      - name: cell_status
+        data_type: LowCardinality(String)
+        description: BOOKED, NO_CELL, NO_SLOT, NOT_THIS_WEEK, OVERSHOOT, or UNSPECIFIED.
+      - name: cell_id
+        data_type: String
+        description: Test cell assigned to this engine, or empty when none was booked.
+      - name: induction_action
+        data_type: LowCardinality(String)
+        description: INDUCT, HOLD, DEFER, WATCH, or SKIP after the induction gates.
+      - name: induction_reason
+        data_type: LowCardinality(String)
+        description: Why induction_action was chosen. Preempt and return-to-service reasons are not produced here.
+      - name: induction_urgency
+        data_type: UInt8
+        description: Sort key, 0 (may go on the stand) through 4 (already off wing).
+      - name: refreshed_at
+        data_type: "DateTime64(3, 'UTC')"
+        description: Time this table was built (UTC).
