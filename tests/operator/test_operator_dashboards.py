@@ -29,7 +29,7 @@ def _sql(board: dict) -> str:
 
 def test_uids_are_unique_and_every_board_is_in_the_lakehouse_folder_tag() -> None:
     boards = _boards()
-    assert len(boards) == 8
+    assert len(boards) == 9
     uids = [board["uid"] for board in boards.values()]
     assert len(uids) == len(set(uids))
     for board in boards.values():
@@ -60,6 +60,21 @@ def test_shop_release_reads_the_release_mart() -> None:
     assert "STREAM_PAGE" not in sql
 
 
+def test_shop_turnaround_reads_the_induction_mart() -> None:
+    board = _boards()["shop-turnaround.json"]
+    assert board["uid"] == "jet-engine-shop-turnaround"
+    assert board["title"] == "Shop Turnaround"
+    sql = _sql(board)
+    assert "rpt_shop_turnaround" in sql
+    for action in ("INDUCT", "HOLD", "DEFER"):
+        assert action in sql
+    for reason in ("UNSPECIFIED_SCOPE", "TRANSIT_MISSES", "TURNAROUND_OVERSHOOT"):
+        assert reason in sql
+    assert "ORDER BY induction_urgency" in sql
+    assert "TEST_FAILED" not in sql
+    assert "TAKEN" not in sql
+
+
 def test_stream_health_reads_the_slo_and_the_reason_codes() -> None:
     board = _boards()["stream-health.json"]
     assert board["uid"] == "jet-engine-stream-health"
@@ -76,6 +91,7 @@ def test_exposures_name_both_boards_and_their_marts() -> None:
     removal = by_name["removal_planning_dashboard"]
     stream = by_name["stream_health_dashboard"]
     shop = by_name["shop_release_dashboard"]
+    turnaround = by_name["shop_turnaround_dashboard"]
     assert removal["url"].endswith("/d/jet-engine-removal-planning")
     assert "ref('rpt_engine_removal_plan')" in removal["depends_on"]
     assert stream["url"].endswith("/d/jet-engine-stream-health")
@@ -83,5 +99,7 @@ def test_exposures_name_both_boards_and_their_marts() -> None:
     assert "ref('rpt_dead_letter_reasons')" in stream["depends_on"]
     assert shop["url"].endswith("/d/jet-engine-shop-release")
     assert "ref('rpt_shop_release')" in shop["depends_on"]
+    assert turnaround["url"].endswith("/d/jet-engine-shop-turnaround")
+    assert "ref('rpt_shop_turnaround')" in turnaround["depends_on"]
     dashboards = [item for item in document["exposures"] if item["type"] == "dashboard"]
     assert len(dashboards) == len(_boards())
