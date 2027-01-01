@@ -1,6 +1,6 @@
 version: 2
 
-# Consumers of the dbt project outside dbt: the nine provisioned Grafana dashboards
+# Consumers of the dbt project outside dbt: the ten provisioned Grafana dashboards
 # (infrastructure/grafana/dashboards/*.json, read through the read-only ClickHouse datasource) and
 # the RUL model (data_science/). depends_on lists every model and source their queries read, so
 # `dbt ls --select +exposure:<name>` and the docs lineage graph show what a change upstream
@@ -169,6 +169,22 @@ exposures:
       and a return to the wing are not on this board.
     depends_on:
       - ref('rpt_shop_turnaround')
+      - source('engine_raw', 'raw_engine_status_registry')
+    owner:
+      name: Jet Engine Lakehouse maintainers
+
+  - name: onwing_acceptance_dashboard
+    label: On-Wing Acceptance
+    type: dashboard
+    maturity: medium
+    url: http://localhost:3000/d/jet-engine-onwing-acceptance
+    description: >
+      Dispatch board (infrastructure/grafana/dashboards/onwing-acceptance.json): which returned
+      engines are still inside preservation, hung on the claimed spare, accepted at idle, stamped
+      for the cycles still to fly, and carrying the three logbook pages. Ordered by
+      dispatch_urgency. The first-flight watch is not on this board.
+    depends_on:
+      - ref('rpt_onwing_acceptance')
       - source('engine_raw', 'raw_engine_status_registry')
     owner:
       name: Jet Engine Lakehouse maintainers
