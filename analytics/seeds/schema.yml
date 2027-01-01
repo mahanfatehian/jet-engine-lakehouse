@@ -127,3 +127,88 @@ seeds:
         description: The one family this cell can run.
       - name: booked_engine_id
         description: Engine already in the cell, or empty when the cell is free.
+  - name: onwing_returns
+    description: >-
+      One row per engine that the return-to-service decision has a plan for.
+      returned 0 is not a preservation failure. hours_since_test is the sit
+      since the passing test. cycles_to_fly is what the LLP stamp must cover.
+    columns:
+      - name: engine_id
+        description: Engine. Unique in this seed.
+      - name: engine_model
+        description: Family, copied onto the acceptance mart.
+      - name: returned
+        description: 1 when the engine was returned, else 0.
+      - name: hours_since_test
+        description: Hours since the passing test. 336 is still fresh.
+      - name: claimed_spare
+        description: Spare serial the return claimed.
+      - name: planned_tail
+        description: Tail that spare was planned onto.
+      - name: planned_station
+        description: Station that spare was planned to leave from.
+      - name: workscope
+        description: FAN, HOT_SECTION, OIL_SYSTEM, FULL, or UNSPECIFIED.
+      - name: cycles_to_fly
+        description: Cycles still planned. Compared with the LLP stamp.
+  - name: onwing_installs
+    description: >-
+      The hang, when one was filed. An engine with no row has not been installed.
+      A row whose serial, station or tail does not match the return is a mismatch,
+      and the serial is checked first.
+    columns:
+      - name: engine_id
+        description: Engine. Unique in this seed.
+      - name: hung_serial
+        description: Serial that was hung.
+      - name: installed_tail
+        description: Tail it was hung on.
+      - name: installed_station
+        description: Station it was hung at.
+  - name: onwing_ground_runs
+    description: >-
+      The idle run after the hang. No row is no run. idle_egt_c is judged against
+      the workscope band, which is tighter for a full engine than for a fan.
+    columns:
+      - name: engine_id
+        description: Engine. Unique in this seed.
+      - name: run_serial
+        description: Serial the run was recorded against. Another serial is not this engine's idle.
+      - name: idle_egt_c
+        description: Idle EGT in degrees C.
+  - name: onwing_idle_oil
+    description: >-
+      Idle oil after an accepted run. leak 1 holds before chip 1, and either holds
+      before the pressure. The pressure band is inside the physical oil bound.
+    columns:
+      - name: engine_id
+        description: Engine. Unique in this seed.
+      - name: oil_pressure_psi
+        description: Idle oil pressure.
+      - name: leak
+        description: 1 when the sump was leaking, else 0.
+      - name: chip
+        description: 1 when the chip light was on, else 0.
+  - name: onwing_llp
+    description: >-
+      The shop's LLP stamp. A fan and an oil system do not need a row. A hot
+      section or a full engine with no row has no stamp. The serial has to be
+      the spare that returned.
+    columns:
+      - name: engine_id
+        description: Engine. Unique in this seed.
+      - name: stamp_serial
+        description: Serial named on the stamp.
+      - name: remaining_cycles
+        description: Cycles left on the stamp.
+  - name: onwing_logbook
+    description: >-
+      Pages filed for a return. CRS, TEST_SHEET and WORKSCOPE_CARD have to name
+      the claimed spare. A page for another serial does not fill that kind.
+    columns:
+      - name: engine_id
+        description: Engine the page was filed against.
+      - name: serial
+        description: Serial the page names.
+      - name: page_kind
+        description: CRS, TEST_SHEET, or WORKSCOPE_CARD.

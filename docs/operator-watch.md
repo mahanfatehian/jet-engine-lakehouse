@@ -183,3 +183,36 @@ The turnaround is transit plus standard hours plus test hours. Strictly longer t
 ### What is still not a work order
 
 `data_science/preempt.py` lets a this-shift removal inside 25 cycles take a bay a plan is sitting on. It will not move an engine that is already inducted, and it will not take a second bay when it already has one. `data_science/return_to_service.py` returns the engine only when it was inducted, the test cell passed the inducted serial, and the serial on the wing is the spare the release claimed. A pass on a different serial is `SERIAL_MISMATCH`. A failed test of the right serial is `TEST_FAILED`. Neither of those is a column of `rpt_shop_turnaround`.
+
+## On-wing acceptance
+
+A return puts a serial on the wing. `rpt_onwing_acceptance` says whether that serial may leave. Grafana charts it on **On-Wing Acceptance** (`infrastructure/grafana/dashboards/onwing-acceptance.json`). The dispatch CSV (`data_science/dispatch_export.py`) uses the same dispatch columns, most urgent first. `dispatch_urgency` in that file is rewritten from the action.
+
+| `dispatch_action` | Urgency | When |
+|---|---|---|
+| `DISPATCH` | 0 | Preservation is fresh, the claimed spare is hung on the planned tail at the planned station, the idle run is inside the workscope band, idle oil is clean, the LLP stamp covers the cycles still to fly (or the workscope does not open one), and the three logbook pages name that serial |
+| `HOLD` | 1 | The aircraft must not leave. Every failing gate except a missing hang |
+| `DEFER` | 2 | `NOT_INSTALLED` only. The engine returned, the clock is still fresh, and nobody has hung it |
+
+An earlier gate wins. A sit of 400 hours is `PRESERVATION_EXPIRED` even when the book is already complete. A leak is `OIL_LEAK` before a short stamp and before a missing page.
+
+### Clock, hang, idle
+
+`data_science/preservation.py` starts the clock at the passing test. 336 hours is still fresh. The next hour is not. A missing hour count is `NO_CLOCK`, not a long sit. An engine that was not returned is `NOT_RETURNED`, and that is not an expired preservation.
+
+The hang is the claimed spare, the planned station, then the planned tail, in that order. An empty form is `NOT_INSTALLED`. A wrong serial is `SERIAL_MISMATCH` even when the station and the tail are also wrong. A right serial at the wrong station is `STATION_MISMATCH`. A right serial at the right station on the wrong tail is `TAIL_MISMATCH`.
+
+Idle EGT is 250 °C through a workscope ceiling. A fan and an oil system share 640. A hot section is 560. A full engine is 520, and 520 is not the hot-section ceiling and not the fan ceiling. Above the ceiling and still inside the physical EGT bound is `EGT_OUT_OF_BAND`. No run is `NO_GROUND_RUN`. A run of another serial is `WRONG_SERIAL`. An unnamed workscope is `UNSPECIFIED_SCOPE`, and the temperature is not read.
+
+Idle oil sits inside the physical oil bound: 20 psi through 75 psi. A leak holds before a chip light, and a chip light holds before the number (`OIL_LEAK`, then `CHIP_LIGHT`, then `IDLE_OIL_PRESSURE`). A missing flag or a missing pressure is `NO_OIL_READING`. The gauges are not the reason when the ground run was not accepted.
+
+### Life and the book
+
+A fan and an oil system do not need a new LLP stamp. A hot section and a full engine do. No stamp is `NO_LLP_STAMP`. A stamp for another serial is `LLP_SERIAL`. Remaining cycles below the cycles still to fly is `LLP_SHORT`. Equality is enough. The life the engine arrived with is not a column.
+
+The book needs `CRS`, `TEST_SHEET` and `WORKSCOPE_CARD` on the claimed spare. A missing page nobody filed is `LOGBOOK_GAP`. A missing page that was filed for another serial is `LOGBOOK_WRONG_SERIAL`. A second copy does not count twice. `DISPATCHED` is the reason only when every gate above passed.
+
+### What the board does not close
+
+`data_science/onwing_watch.py` starts after dispatch. The window is the first 10 cycles and 25 hours, whichever ends first, and both boundaries are still inside. An exceedance inside the window recalls the engine. That recall is not a removal: it does not open `REMOVE_NEXT_SLOT`, and the removal plan is still the aged RUL. A failed borescope or debris check is dirty. Two clean checks after the window are late. An unsigned check after the window is overdue. The mart does not close the watch, and the On-Wing Acceptance board does not chart it.
+
