@@ -29,7 +29,7 @@ def _sql(board: dict) -> str:
 
 def test_uids_are_unique_and_every_board_is_in_the_lakehouse_folder_tag() -> None:
     boards = _boards()
-    assert len(boards) == 9
+    assert len(boards) == 10
     uids = [board["uid"] for board in boards.values()]
     assert len(uids) == len(set(uids))
     for board in boards.values():
@@ -75,6 +75,21 @@ def test_shop_turnaround_reads_the_induction_mart() -> None:
     assert "TAKEN" not in sql
 
 
+def test_onwing_acceptance_reads_the_dispatch_mart_and_not_the_watch() -> None:
+    board = _boards()["onwing-acceptance.json"]
+    assert board["uid"] == "jet-engine-onwing-acceptance"
+    assert board["title"] == "On-Wing Acceptance"
+    sql = _sql(board)
+    assert "rpt_onwing_acceptance" in sql
+    for action in ("DISPATCH", "HOLD", "DEFER"):
+        assert action in sql
+    for reason in ("PRESERVATION_EXPIRED", "NOT_INSTALLED", "OIL_LEAK", "NO_LLP_STAMP", "LOGBOOK_GAP"):
+        assert reason in sql
+    assert "ORDER BY dispatch_urgency" in sql
+    assert "RECALL_EXCEEDANCE" not in sql
+    assert "WATCH_CLOSED" not in sql
+
+
 def test_stream_health_reads_the_slo_and_the_reason_codes() -> None:
     board = _boards()["stream-health.json"]
     assert board["uid"] == "jet-engine-stream-health"
@@ -101,5 +116,8 @@ def test_exposures_name_both_boards_and_their_marts() -> None:
     assert "ref('rpt_shop_release')" in shop["depends_on"]
     assert turnaround["url"].endswith("/d/jet-engine-shop-turnaround")
     assert "ref('rpt_shop_turnaround')" in turnaround["depends_on"]
+    onwing = by_name["onwing_acceptance_dashboard"]
+    assert onwing["url"].endswith("/d/jet-engine-onwing-acceptance")
+    assert "ref('rpt_onwing_acceptance')" in onwing["depends_on"]
     dashboards = [item for item in document["exposures"] if item["type"] == "dashboard"]
     assert len(dashboards) == len(_boards())

@@ -1,0 +1,202 @@
+{
+  "annotations": {"list": []},
+  "description": "On-wing acceptance from rpt_onwing_acceptance: a returned engine the preservation clock, the hang, the idle run, the idle oil, the LLP stamp and the logbook will let leave. This board does not close the first-flight watch and it does not recall an engine.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": ["jet-engine-lakehouse"],
+      "targetBlank": false,
+      "title": "Jet Engine Lakehouse",
+      "type": "dashboards",
+      "url": ""
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "id": 1,
+      "title": "Dispatched",
+      "description": "Engines every gate will let leave. A hold is not a dispatch that is running late.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 4, "w": 8, "x": 0, "y": 0},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT count() AS engines FROM rpt_onwing_acceptance FINAL WHERE dispatch_action = 'DISPATCH' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Held",
+      "description": "A hold is not a delay. Preservation has expired, the hang does not match, the idle run or the oil failed, the LLP stamp is short, or the book is not on this serial.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 4, "w": 8, "x": 8, "y": 0},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT count() AS engines FROM rpt_onwing_acceptance FINAL WHERE dispatch_action = 'HOLD' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "orange", "value": null}, {"color": "red", "value": 1}]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "Not hung",
+      "description": "The only defer. The engine returned and the preservation is still fresh, and nobody has hung it yet.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 4, "w": 8, "x": 16, "y": 0},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT count() AS engines FROM rpt_onwing_acceptance FINAL WHERE dispatch_action = 'DEFER' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "blue", "value": null}]},
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}
+    },
+    {
+      "type": "barchart",
+      "id": 4,
+      "title": "Why it is held",
+      "description": "The earliest gate. PRESERVATION_EXPIRED is not a missing page, and NOT_INSTALLED is the defer rather than a hold.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT dispatch_reason, count() AS engines FROM rpt_onwing_acceptance FINAL WHERE dispatch_action = 'HOLD' AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id) GROUP BY dispatch_reason ORDER BY engines DESC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {"defaults": {"custom": {"fillOpacity": 80}, "color": {"mode": "palette-classic"}}, "overrides": []},
+      "options": {"orientation": "horizontal", "xTickLabelRotation": 0, "xTickLabelSpacing": 0, "showValue": "auto", "stacking": "none", "legend": {"showLegend": false, "displayMode": "list", "placement": "bottom"}}
+    },
+    {
+      "type": "table",
+      "id": 5,
+      "title": "Gates that are not a dispatch",
+      "description": "Preservation, a missing hang, a leak, a missing LLP stamp and a logbook gap are different sentences. The watch is not in this table.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT dispatch_reason, count() AS engines FROM rpt_onwing_acceptance FINAL WHERE dispatch_reason IN ('PRESERVATION_EXPIRED', 'NOT_INSTALLED', 'OIL_LEAK', 'NO_LLP_STAMP', 'LOGBOOK_GAP') AND $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id) GROUP BY dispatch_reason ORDER BY dispatch_reason",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true, "cellHeight": "sm", "footer": {"show": false}}
+    },
+    {
+      "type": "table",
+      "id": 6,
+      "title": "Dispatch queue",
+      "description": "Same columns the dispatch CSV writes, most urgent first. An empty hung serial means the install was not filed.",
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 12},
+      "targets": [
+        {
+          "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+          "editorType": "sql",
+          "format": 1,
+          "pluginVersion": "4.23.2",
+          "queryType": "table",
+          "rawSql": "SELECT engine_id, engine_model, dispatch_action, dispatch_reason, dispatch_urgency, workscope, claimed_spare, preservation_status, install_status, ground_status, oil_status, llp_status, logbook_status FROM rpt_onwing_acceptance FINAL WHERE $__conditionalAll(engine_id IN (${engine_id:singlequote}), $engine_id) ORDER BY dispatch_urgency, engine_id",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {"defaults": {"custom": {"align": "auto"}}, "overrides": []},
+      "options": {"showHeader": true, "cellHeight": "sm", "footer": {"show": false}}
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 42,
+  "tags": ["jet-engine-lakehouse", "shop"],
+  "templating": {
+    "list": [
+      {
+        "current": {"selected": true, "text": ["All"], "value": ["$__all"]},
+        "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse-lakehouse"},
+        "definition": "SELECT engine_id FROM raw_engine_status_registry GROUP BY engine_id HAVING argMax(is_deleted, cdc_lsn) = 0 ORDER BY engine_id",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Engine",
+        "multi": true,
+        "name": "engine_id",
+        "options": [],
+        "query": {
+          "editorType": "sql",
+          "rawSql": "SELECT engine_id FROM raw_engine_status_registry GROUP BY engine_id HAVING argMax(is_deleted, cdc_lsn) = 0 ORDER BY engine_id"
+        },
+        "refresh": 1,
+        "regex": "",
+        "type": "query",
+        "sort": 1
+      }
+    ]
+  },
+  "time": {"from": "now-6h", "to": "now"},
+  "timepicker": {},
+  "timezone": "utc",
+  "title": "On-Wing Acceptance",
+  "uid": "jet-engine-onwing-acceptance",
+  "version": 1
+}
