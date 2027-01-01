@@ -1,0 +1,102 @@
+version: 2
+
+models:
+  - name: rpt_onwing_acceptance
+    description: >-
+      Whether a returned engine may leave. preservation_status is the fourteen-day
+      clock, install_status the hang against the claimed spare, ground_status the
+      idle EGT band of the workscope, oil_status the idle leak and pressure,
+      llp_status the shop stamp, and logbook_status the three pages on that serial.
+      dispatch_reason is the earliest failing gate from data_science/dispatch_release.py.
+      The first-flight watch is not on this table. Table (rebuilt every run) on
+      ReplacingMergeTree ordered by (dispatch_urgency, engine_id).
+    config:
+      tags: ["gold", "rul", "shop"]
+    columns:
+      - name: engine_id
+        data_type: String
+        description: Engine the return row names. One row per engine.
+      - name: engine_model
+        data_type: String
+        description: Family copied from the return seed. The gates do not reassign it.
+      - name: returned
+        data_type: UInt8
+        description: 1 when the return-to-service decision was RETURN. 0 does not get a preservation verdict.
+      - name: hours_since_test
+        data_type: Nullable(Float64)
+        description: Hours from the passing test to the hang. NULL is no clock. 336 is still fresh.
+      - name: claimed_spare
+        data_type: String
+        description: Spare serial the release claimed and the return put back on the wing.
+      - name: planned_tail
+        data_type: String
+        description: Tail the spare was planned onto.
+      - name: planned_station
+        data_type: String
+        description: Station the spare was planned to leave from.
+      - name: workscope
+        data_type: LowCardinality(String)
+        description: FAN, HOT_SECTION, OIL_SYSTEM, FULL, or UNSPECIFIED. FULL is not a module ceiling.
+      - name: cycles_to_fly
+        data_type: Int32
+        description: Cycles the planner still wants from this engine. The LLP stamp has to cover them.
+      - name: preservation_status
+        data_type: LowCardinality(String)
+        description: FRESH, EXPIRED, NO_CLOCK, or NOT_RETURNED.
+      - name: hung_serial
+        data_type: String
+        description: Serial that was hung, or empty when the install form is missing.
+      - name: installed_tail
+        data_type: String
+        description: Tail the serial was hung on, or empty.
+      - name: installed_station
+        data_type: String
+        description: Station the serial was hung at, or empty.
+      - name: install_status
+        data_type: LowCardinality(String)
+        description: HUNG, NOT_INSTALLED, SERIAL_MISMATCH, STATION_MISMATCH, TAIL_MISMATCH, or NOT_RETURNED.
+      - name: run_serial
+        data_type: String
+        description: Serial the idle run was recorded against, or empty when no run was filed.
+      - name: idle_egt_c
+        data_type: Nullable(Float64)
+        description: Idle EGT in degrees C. NULL when the run did not record one.
+      - name: ground_status
+        data_type: LowCardinality(String)
+        description: ACCEPTED, NO_RUN, OUT_OF_BAND, WRONG_SERIAL, UNSPECIFIED, or NOT_HUNG.
+      - name: oil_pressure_psi
+        data_type: Nullable(Float64)
+        description: Idle oil pressure. NULL when the gauge was not written down.
+      - name: leak
+        data_type: Nullable(UInt8)
+        description: 1 when the sump was leaking. NULL is a missing flag, not a clean sump.
+      - name: chip
+        data_type: Nullable(UInt8)
+        description: 1 when the chip light was on. Read after the leak.
+      - name: oil_status
+        data_type: LowCardinality(String)
+        description: CLEAN, NO_READING, LEAK, CHIP, PRESSURE, or NOT_ACCEPTED.
+      - name: stamp_serial
+        data_type: String
+        description: Serial named on the LLP stamp, or empty when the shop filed none.
+      - name: remaining_cycles
+        data_type: Nullable(Int32)
+        description: Cycles left on that stamp. NULL when the number was not written.
+      - name: llp_status
+        data_type: LowCardinality(String)
+        description: COVERED, NOT_REQUIRED, NO_STAMP, SERIAL_MISMATCH, SHORT, or NOT_RETURNED.
+      - name: logbook_status
+        data_type: LowCardinality(String)
+        description: COMPLETE, GAP, WRONG_SERIAL, or NOT_RETURNED. A page for another serial does not fill a gap.
+      - name: dispatch_action
+        data_type: LowCardinality(String)
+        description: DISPATCH, HOLD, or DEFER. Only a missing hang defers.
+      - name: dispatch_reason
+        data_type: LowCardinality(String)
+        description: The earliest failing gate, or DISPATCHED when every gate passed.
+      - name: dispatch_urgency
+        data_type: UInt8
+        description: Sort key, 0 (may leave) then 1 (hold) then 2 (not hung yet).
+      - name: refreshed_at
+        data_type: "DateTime64(3, 'UTC')"
+        description: Time this table was built (UTC).

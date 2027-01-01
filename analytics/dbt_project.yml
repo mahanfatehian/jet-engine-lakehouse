@@ -123,3 +123,41 @@ seeds:
         planning_slot: String
         engine_model: String
         booked_engine_id: String
+    onwing_returns:
+      +column_types:
+        engine_id: String
+        engine_model: String
+        returned: UInt8
+        hours_since_test: Float64
+        claimed_spare: String
+        planned_tail: String
+        planned_station: String
+        workscope: String
+        cycles_to_fly: Int32
+    onwing_installs:
+      +column_types:
+        engine_id: String
+        hung_serial: String
+        installed_tail: String
+        installed_station: String
+    onwing_ground_runs:
+      +column_types:
+        engine_id: String
+        run_serial: String
+        idle_egt_c: Float64
+    onwing_idle_oil:
+      +column_types:
+        engine_id: String
+        oil_pressure_psi: Float64
+        leak: UInt8
+        chip: UInt8
+    onwing_llp:
+      +column_types:
+        engine_id: String
+        stamp_serial: String
+        remaining_cycles: Int32
+    onwing_logbook:
+      +column_types:
+        engine_id: String
+        serial: String
+        page_kind: String
